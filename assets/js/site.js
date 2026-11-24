@@ -127,7 +127,7 @@
   function regionalsList(weeksAhead) {
     var cfg = SITE.regionals;
     if (!cfg) return [];
-    var list = (cfg.events || []).map(function (e) { return { date: e.date, region: e.region, type: e.type || "regional" }; });
+    var list = (cfg.events || []).map(function (e) { return { date: e.date, region: e.region, type: e.type || "regional", format: e.format }; });
     var mo = cfg.monthly;
     if (mo && mo.from && mo.weekends) {
       var until = new Date(Date.now() + (weeksAhead || 12) * 7 * DAY_MS).toISOString().slice(0, 7);
@@ -137,7 +137,7 @@
         if (key > until) break;
         var sats = saturdaysOf(y, m);
         sats.forEach(function (date, i) {
-          if (i === sats.length - 1 && mo.lastWeekend) list.push({ date: date, region: mo.lastWeekend.region, type: mo.lastWeekend.type || "showdown" });
+          if (i === sats.length - 1 && mo.lastWeekend) list.push({ date: date, region: mo.lastWeekend.region, type: mo.lastWeekend.type || "showdown", format: (cfg.showdownFormats || {})[key] });
           else if (i < mo.weekends.length) list.push({ date: date, region: mo.weekends[i], type: "regional" });
           else list.push({ date: date, region: "", type: "open" });
         });
@@ -155,11 +155,11 @@
         var k = e.type + ":" + e.region;
         count[k] = (count[k] || 0) + 1;
         numeral = roman(count[k]);
-        name = "MECS " + e.region + (e.type === "showdown" ? " 1v1 Showdown " : " ") + numeral;
+        name = "MECS " + e.region + (e.type === "showdown" ? " " + (e.format ? e.format + " " : "") + "Showdown " : " ") + numeral;
       }
       return {
         name: name, region: e.region, type: e.type, numeral: numeral, sat: e.date, sun: sun,
-        format: e.type === "showdown" ? "1v1" : "2v2",
+        format: e.type === "showdown" ? (e.format || "1v1 or 3v3") : "2v2",
         champion: name + " Champion",
         status: today > sun ? "completed" : today >= e.date ? "live" : "upcoming",
         when: weekendLabel(sat)
@@ -394,7 +394,7 @@
         if (e.status !== "completed") first = false;
         return '<li class="tl-item' + (e.type === "showdown" ? " tl-item--showdown" : "") + (e.status === "completed" ? " tl-item--done" : "") + (e.status === "live" ? " tl-item--live" : "") + '">' +
           '<span class="tl-dot tl-dot--text">' + esc(e.numeral || "★") + "</span>" +
-          '<div class="card tl-card"><div><h3>' + esc(e.name) + "</h3><p>" + esc(e.region) + (e.type === "showdown" ? " · 1v1 · monthly Showdown · details in Discord" : " · 2v2 · 8 teams · Saturday &amp; Sunday") + "</p></div>" +
+          '<div class="card tl-card"><div><h3>' + esc(e.name) + "</h3><p>" + esc(e.region) + (e.type === "showdown" ? " · " + esc(e.format) + " · monthly Showdown · details in Discord" : " · 2v2 · 8 teams · Saturday &amp; Sunday") + "</p></div>" +
           '<span class="tl-when">' + esc(e.when) + " " + tag + "</span></div></li>";
       }).join("");
     },

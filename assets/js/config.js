@@ -106,7 +106,7 @@ window.SITE = {
      assets/docs/ and put its path in `file`.
   --------------------------------------------------------------------------- */
   docs: [
-    { key: "rules", title: "Rules & Regulations", short: "Rulebook", file: "assets/docs/mathatised-esports-rules-and-regulations.pdf", meta: "PDF · 34 pages",
+    { key: "rules", title: "Rules & Regulations", short: "Rulebook", file: "assets/docs/mathatised-esports-rules-and-regulations.pdf", meta: "PDF · 30 pages",
       text: "One official rulebook for SPL, MECS and MECS Regionals: eligibility, rosters, match procedures, disconnects, disputes, conduct and prizes." },
     { key: "regionals-format", title: "MECS Regionals Format & Competition Structure", short: "Regionals Format", file: "assets/docs/mecs-regionals-format.pdf", meta: "PDF · 11 pages",
       text: "The Regionals in full: the monthly schedule and servers, registration, MMR eligibility, the bracket, the weekend schedule and the champion title." },
@@ -120,23 +120,31 @@ window.SITE = {
      so this is the one place to edit the schedule.
 
      events:   one-off weekends (the Saturday's date) before the monthly pattern
-               starts. type: "showdown" marks a MECS Middle East 1v1 Showdown.
+               starts. type: "showdown" marks a MECS Middle East Showdown, and
+               format: "1v1" or "3v3" says which one it is.
      monthly:  from that month on, every month follows the same pattern:
                weekend 1, 2, 3 = the Regionals in `weekends` (in order), and the
-               LAST weekend of the month = the 1v1 Showdown. In a month with five
+               LAST weekend of the month = the Showdown. In a month with five
                weekends, the 4th weekend is left open (announced separately) and
                isn't shown on the website.
+     showdownFormats: the Showdown is 1v1 or 3v3 depending on the month. Once a
+               month's format is announced, add it here, e.g. "2026-12": "3v3".
+               Until then that month shows as "1v1 or 3v3".
      Numbering is automatic: MECS APAC I, II…; MECS Middle East 1v1 Showdown I,
-     II… The winner is "<event name> Champion", e.g. MECS APAC I Champion.
+     MECS Middle East 3v3 Showdown II… (Showdowns share one count). The winner
+     is "<event name> Champion", e.g. MECS APAC I Champion.
   --------------------------------------------------------------------------- */
   regionals: {
     events: [
       { date: "2026-11-07", region: "APAC" },
-      { date: "2026-11-14", region: "Middle East", type: "showdown" },
+      { date: "2026-11-14", region: "Middle East", type: "showdown", format: "1v1" },
       { date: "2026-11-21", region: "EU" },
       { date: "2026-11-28", region: "Middle East" }
     ],
     monthly: { from: "2026-12", weekends: ["Middle East", "APAC", "EU"], lastWeekend: { region: "Middle East", type: "showdown" } },
+    showdownFormats: {
+      /* "2026-12": "3v3", */
+    },
     show: 6   /* how many upcoming weekends the MECS Regionals page lists */
   },
 

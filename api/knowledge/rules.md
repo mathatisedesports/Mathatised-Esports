@@ -5,8 +5,7 @@ Source: /assets/docs/mathatised-esports-rules-and-regulations.pdf. One rulebook 
 MATHATISED ESPORTS
 SPL, MECS & MECS Regionals
 Rocket League Competitions — Official Rules & Regulations
-These Rules establish the standing rules governing the Rocket League competitions operated by
-Mathatised Esports: the South Asia Premier League (SPL), the Mathatised Esports Championship Series (MECS), and MECS Regionals. Tournament-specific announcements supplement these Rules and govern the details of individual tournaments.
+These Rules establish the standing rules governing the Rocket League competitions operated by Mathatised Esports: the South Asia Premier League (SPL), the Mathatised Esports Championship Series (MECS), and MECS Regionals. Tournament-specific announcements supplement these Rules and govern the details of individual tournaments.
 1. General Provisions
 1.1 — Purpose of the Rules
 - These Rules establish the framework for fair competition, competitive integrity, consistent tournament administration, participant conduct, match procedures, enforcement, and tournament operations.
@@ -41,10 +40,8 @@ Mathatised Esports: the South Asia Premier League (SPL), the Mathatised Esports 
 - The exact format, match structure, series length, and competition stages are announced separately for each tournament.
 2.2 — Tournament Schedule
 - Before registration closes, Mathatised will generally publish expected match-time windows to help Teams plan availability.
-- Published windows are planning information and are not a guarantee of an exact match time.
-Actual scheduling may depend on tournament structure, progression, match duration, and tournament operations.
-- Teams must communicate known availability limitations before the schedule is announced.
-Mathatised will make reasonable efforts to accommodate such limitations but does not guarantee accommodation.
+- Published windows are planning information and are not a guarantee of an exact match time. Actual scheduling may depend on tournament structure, progression, match duration, and tournament operations.
+- Teams must communicate known availability limitations before the schedule is announced. Mathatised will make reasonable efforts to accommodate such limitations but does not guarantee accommodation.
 - Once the schedule is announced, Teams are expected to be available for their assigned matches.
 - Day-of rescheduling requests are generally not entertained except in genuinely exceptional circumstances.
 - Failure to participate in a scheduled match may result in a forfeit. Teams should not expect matches to be moved outside the published tournament window solely for convenience.
@@ -67,8 +64,7 @@ Mathatised will make reasonable efforts to accommodate such limitations but does
 - Teams must acknowledge match notifications through the designated Mathatised Esports Discord communication process and remain reasonably reachable.
 - The Team POC is the primary contact and should remain responsive. Players should be present in the Team’s designated voice channel where applicable.
 - Match credentials are normally provided before the scheduled start time.
-- By the end of the applicable grace period, the required number of eligible players must be ready:
-1v1 requires one Player, 2v2 requires two Players, and 3v3 requires three Players.
+- By the end of the applicable grace period, the required number of eligible players must be ready: 1v1 requires one Player, 2v2 requires two Players, and 3v3 requires three Players.
 - A registered substitute may replace an unavailable Starter in accordance with the roster rules.
 - If a Team does not have the required number of eligible Players by the applicable deadline, the shorthanded Team may choose either to play the match shorthanded (for example, 2v3, 1v2, or 1v3) or to forfeit the match. The opposing Team does not choose this outcome; the choice belongs to the shorthanded Team alone.
 - Shorthanded play such as 2v3, 1v2, or 1v3 is optional, not required. If the shorthanded Team declines to play, the match is forfeited in accordance with these Rules.
@@ -93,10 +89,9 @@ Mathatised will make reasonable efforts to accommodate such limitations but does
 - Each MECS Regionals tournament is played over two days, Saturday and Sunday.
 - Each tournament has eight (8) Teams and is played as a double elimination bracket.
 - Each Team registers a main lineup of two (2) Players and may register one (1) optional substitute, in accordance with Section 3.6.
-- Eligibility for MECS Regionals is determined by the combined MMR requirement in Section 3.13.
-There is no minimum rank requirement.
-- The default server for each region is set out in Section 4.6.
-- All MECS Regionals matches are livestreamed with casting and commentary on Mathatised Esports' official platforms, in accordance with Section 10.
+- Eligibility for MECS Regionals is determined by the combined MMR requirement in Section 3.13. There is no minimum rank requirement.
+- The default server for each region is set out in Sections 4.2 and 4.6.
+- All MECS Regionals matches are livestreamed with casting and commentary on Mathatised Esports’ official platforms, in accordance with Section 10.
 - The region, dates, schedule, and registration details for each tournament are announced separately. All other provisions of these Rules apply to MECS Regionals unless this Section or a tournament-specific rule states otherwise.
 3. Player & Team Eligibility
 3.1 — Age Requirement
@@ -178,7 +173,7 @@ There is no minimum rank requirement.
 - MECS Regionals have no minimum rank requirement. Players of any rank may participate, provided the Team meets the combined MMR requirement in this Section.
 - The two Players in a Team's main lineup must have a combined peak MMR of at least 2,800.
 - A tolerance of 50 MMR applies to this requirement. A Team whose main lineup has a combined peak MMR of 2,750 or higher meets the requirement.
-- A Player's peak MMR is that Player's highest peak MMR across all formats, including 1v1, 2v2, and 3v3. The Team's combined peak MMR is the sum of the two main-lineup Players' peak MMR.
+- A Player’s peak MMR is that Player’s highest peak MMR across all formats, including 1v1, 2v2, and 3v3. The Team’s combined peak MMR is the sum of the two main-lineup Players’ peak MMR.
 - The requirement applies only to the two main-lineup Players. A registered substitute does not count towards the combined MMR requirement.
 - Mathatised may verify MMR and account history in accordance with Sections 3.2, 3.3, and 3.10.
 4. Gameplay & Match Procedures
@@ -190,7 +185,7 @@ There is no minimum rank requirement.
 - Players must use supported Rocket League platforms and normal competitive gameplay functionality.
 - Any tournament-specific setting takes precedence for that tournament.
 4.2 — Match Hosting, Server and Team Colors
-- The Match Administrator creates and hosts the private match lobby unless the tournament- specific procedure states otherwise.
+- The Match Administrator creates and hosts the private match lobby unless the tournament-specific procedure states otherwise.
 - Match credentials are provided through the designated Mathatised Esports process.
 - There is no fixed standing Blue/Orange assignment; team colors are determined by the game/lobby unless a tournament-specific instruction says otherwise.
 - For a Middle East tournament, matches are played on ME4 by default; for an APAC tournament, on Asia SE Maritime by default; and for an EU tournament, on Europe by default, in each case unless an approved exception applies.
@@ -351,8 +346,7 @@ There is no minimum rank requirement.
 - Formal disputes and reports are governed by Sections 5.3 and 7.7.
 - Post-registration operational match communication remains in the designated private Team channel.
 6.2 — Official Administrative Communication
-- The current authorized Tournament Administrators are Wali Hassan (Mathatised), Discord:
-Mathatised, and Ali Hassan.
+- The current authorized Tournament Administrators are Wali Hassan (Mathatised), Discord: Mathatised, and Ali Hassan.
 - Only an authorized Tournament Administrator may issue official administrative decisions or directions.
 - Statements by helpers, moderators, staff, or other persons are not official administrative decisions unless that person has been formally designated and announced as a Tournament Administrator.
 - Players and Teams are responsible for checking designated Mathatised Esports Discord channels and remaining reasonably reachable.
@@ -481,24 +475,20 @@ Mathatised, and Ali Hassan.
 - For each paid placement, the winning Team must designate one person to receive the Team’s prize.
 - The designated recipient is responsible for distributing the Team’s prize among its teammates.
 - Mathatised is not responsible for resolving disputes between teammates regarding the internal division of a Team prize after payment has been made to the designated recipient.
-11.3 — Payment Method and Country
-- For Pakistani winners, Mathatised Esports handles the Pakistani prize transfer.
-- For international winners, the applicable sponsor directly makes the international prize transfer to the winning recipient or Team.
-- The responsible payment party and method may be confirmed with the winners after final placements are established.
-11.4 — Prize Payment Timing
-- Prize payments will generally be made within seven (7) working days of the final results being confirmed for the applicable tournament, subject to timely provision of the required funds and recipient information under this Section.
+11.3 — Prize Payment Timing
+- Except for MECS Regionals, prize payments will generally be made within seven (7) working days of the final results being confirmed for the applicable tournament, subject to timely provision of the required funds and recipient information under this Section.
 - International payments may take additional time because of international transfer processing and requirements outside Mathatised’s direct control.
-11.5 — Recipient Unable to Receive Payment
+11.4 — Recipient Unable to Receive Payment
 - If a winning Player cannot reasonably receive the prize directly, Mathatised may allow the Player to nominate another person, such as a parent, guardian, or family member, to receive payment on the Player’s behalf.
 - Any such arrangement requires Administrator approval and may require reasonable verification of the relationship and authorization.
-11.6 — Required Payment Information
+11.5 — Required Payment Information
 - Prize recipients must provide accurate payment information requested by Mathatised or the applicable sponsor.
 - Incorrect, incomplete, or misleading payment information may delay payment.
 - Sensitive payment information is private administrative information and will not be publicly disclosed.
-11.7 — Prize Eligibility After Disqualification
+11.6 — Prize Eligibility After Disqualification
 - A Player or Team that is disqualified may lose some or all prize eligibility depending on the circumstances and applicable disciplinary decision.
 - Where a prize has already been paid, Mathatised may take corrective action only where expressly permitted by these Rules.
-11.8 — Sponsor-Funded Prizes
+11.7 — Sponsor-Funded Prizes
 - Where a tournament prize pool is provided or funded by a sponsor, the sponsor remains responsible for providing the committed prize funds.
 - Mathatised may facilitate distribution of sponsor-provided funds to eligible winners in accordance with these Rules.
 - Mathatised does not assume responsibility for a sponsor’s failure, withdrawal, delay, or refusal to provide committed prize funds.
@@ -535,4 +525,3 @@ Mathatised, and Ali Hassan.
 13.4 — Acceptance of the Rules
 - By registering for or participating in a Mathatised Esports tournament, Players and Teams acknowledge that they have read, understood, and agree to comply with these Rules and applicable tournament-specific rules.
 - Participation constitutes acceptance of the authority of Mathatised Esports and its authorized Tournament Administrators to administer and enforce the competition.
-Mathatised Esports — SPL, MECS & MECS Regionals

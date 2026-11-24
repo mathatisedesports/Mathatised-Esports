@@ -173,7 +173,7 @@ function saturdaysOf(year, month) {
 /* Same logic as regionalsList() in assets/js/site.js */
 function expandRegionals(cfg, weeksAhead, nowMs) {
   const now = nowMs || Date.now();
-  const list = (cfg.events || []).map((e) => ({ date: e.date, region: e.region, type: e.type || "regional" }));
+  const list = (cfg.events || []).map((e) => ({ date: e.date, region: e.region, type: e.type || "regional", format: e.format }));
   const mo = cfg.monthly;
   if (mo && mo.from && mo.weekends) {
     const until = new Date(now + weeksAhead * 7 * DAY_MS).toISOString().slice(0, 7);
@@ -183,7 +183,7 @@ function expandRegionals(cfg, weeksAhead, nowMs) {
       if (key > until) break;
       const sats = saturdaysOf(y, m);
       sats.forEach((date, i) => {
-        if (i === sats.length - 1 && mo.lastWeekend) list.push({ date, region: mo.lastWeekend.region, type: mo.lastWeekend.type || "showdown" });
+        if (i === sats.length - 1 && mo.lastWeekend) list.push({ date, region: mo.lastWeekend.region, type: mo.lastWeekend.type || "showdown", format: (cfg.showdownFormats || {})[key] });
         else if (i < mo.weekends.length) list.push({ date, region: mo.weekends[i], type: "regional" });
         else list.push({ date, region: "", type: "open" });
       });
@@ -201,10 +201,10 @@ function expandRegionals(cfg, weeksAhead, nowMs) {
     if (e.type !== "open") {
       const k = e.type + ":" + e.region;
       count[k] = (count[k] || 0) + 1;
-      name = "MECS " + e.region + (e.type === "showdown" ? " 1v1 Showdown " : " ") + roman(count[k]);
+      name = "MECS " + e.region + (e.type === "showdown" ? " " + (e.format ? e.format + " " : "") + "Showdown " : " ") + roman(count[k]);
     }
     return {
-      name, region: e.region, type: e.type, champion: name + " Champion",
+      name, region: e.region, type: e.type, format: e.format, champion: name + " Champion",
       when: fmt(sat) + " – " + fmt(sat + DAY_MS),
       status: today > sun ? "finished" : today >= e.date ? "happening THIS weekend" : "upcoming"
     };
@@ -223,11 +223,11 @@ async function getRegionalsSchedule() {
     const all = expandRegionals(cfg, 12);
     const past = all.filter((e) => e.status === "finished").slice(-3);
     const ahead = all.filter((e) => e.status !== "finished").slice(0, 8);
-    const line = (e) => e.type === "open" ? "- " + e.when + ": " + e.name + "." : "- " + e.name + ": " + e.when + " (" + e.status + ")" + (e.type === "showdown" ? ", the monthly 1v1 Showdown (not a 2v2 Regional; details in Discord)" : ", 2v2 Regional") + ". Winner's title: " + e.champion + ".";
+    const line = (e) => e.type === "open" ? "- " + e.when + ": " + e.name + "." : "- " + e.name + ": " + e.when + " (" + e.status + ")" + (e.type === "showdown" ? ", the monthly Showdown, " + (e.format ? "played as " + e.format : "1v1 or 3v3 this month: not announced yet, it will be announced in Discord") + " (not a 2v2 Regional; details in Discord)" : ", 2v2 Regional") + ". Winner's title: " + e.champion + ".";
     regionalsCache = {
       at: Date.now(),
       text: (past.length ? "Recently finished:\n" + past.map(line).join("\n") + "\n" : "") + "Coming up:\n" + ahead.map(line).join("\n") +
-        "\nEvery month follows the same pattern: weekends 1–3 = " + ((cfg.monthly && cfg.monthly.weekends) || []).join(", ") + " Regionals, last weekend = MECS Middle East 1v1 Showdown."
+        "\nEvery month follows the same pattern: weekends 1–3 = " + ((cfg.monthly && cfg.monthly.weekends) || []).join(", ") + " Regionals, last weekend = MECS Middle East Showdown (1v1 or 3v3 depending on the month)."
     };
   } catch (e) {
     console.warn("[assistant] regionals schedule unavailable:", e.message);
@@ -274,7 +274,7 @@ function systemPrompt(announcements, surface, schedule) {
       (discord ? "Never go over 1,500 characters." : "Never go over 1,300 characters."),
     "- Structure: (1) the direct answer in the first sentence, (2) only the extra details someone would actually want next, (3) one clear next step when there is one (where to register, which page to read, who to ask). Then stop. No closing summary.",
     "- Never repeat yourself. Each fact appears once: if the first sentence gives a date, don't list that same date again below; the list adds the rest.",
-    "- Explain things simply, as if to someone new to tournaments. Short sentences. If you use a term like BO3, double elimination or bracket reset, explain it in a few words the first time.",
+    "- Explain things simply, as if to someone new to tournaments. Short sentences. If you use a term like BO3, double elimination or one-game advantage, explain it in a few words the first time.",
     "- Use short names: 'MECS Regionals', 'MECS APAC I', 'MECS Middle East', not long official titles.",
     "- Write dates like 'Sat 7 Nov' or '7–8 Nov'. Don't add the year unless it's needed.",
     "- Use a short list of '- ' lines when there are 3 or more dates, steps or details. Bold the key facts (dates, ranks, prize, deadlines). Make sure every ** you open is closed.",
@@ -307,10 +307,10 @@ function systemPrompt(announcements, surface, schedule) {
     "- Older announcements may describe 'MECS APAC' as a four-week, 24-team event with Champion rank and a $150 prize pool. That plan was replaced: MECS APAC I is a MECS Regional on 7–8 Nov. Never repeat the old APAC details, and don't talk about what changed; just give the current information.",
     "- If someone asks about 'MECS' in general or 'the next tournament', answer about the MECS Regionals.",
     "- If it's unclear which event someone means, say which one your answer is about (for example 'MECS APAC I, the Regional on 7–8 Nov') or ask.",
-    "- The MECS Middle East 1v1 Showdown is a separate monthly 1v1 event on the last weekend of each month. Give its dates from the schedule; for its registration and format, say details are announced in Discord unless an announcement says more.",
+    "- The MECS Middle East Showdown is a separate monthly event on the last weekend of each month. Depending on the month it is played as 1v1 (MECS Middle East 1v1 Showdown) or 3v3 (MECS Middle East 3v3 Showdown). Give its dates from the schedule; if the schedule doesn't say which format a month uses, say it will be announced in Discord. Never guess the format. For registration and other details, say they're announced in Discord unless an announcement says more.",
     "- Never give an official ruling on a specific match incident, dispute, forfeit, reschedule or appeal (for example 'should that goal count?'). Explain the relevant rule simply and tell them the Tournament Administrators decide; disputes go through a ticket (Rule 5.3).",
     "- Never promise anything on behalf of the team (rescheduling, extra time, exceptions, prize payments, roles).",
-    "- Never mention any money, cash prize, prize pool amount or prize payments for the MECS Regionals or the MECS Middle East 1v1 Showdown, even if the rulebook or an announcement mentions one. If asked, say they're played for the title and the crown (e.g. MECS APAC I Champion). Past events (MECS Middle East, SPL) can keep their prize pool facts.",
+    "- Never mention any money, cash prize, prize pool amount or prize payments for the MECS Regionals or the MECS Middle East Showdown (1v1 or 3v3), even if the rulebook or an announcement mentions one. If asked, say they're played for the title and the crown (e.g. MECS APAC I Champion). Past events (MECS Middle East, SPL) can keep their prize pool facts.",
     "- Unannounced things (future editions, new regions, future dates, prize changes, staff decisions): say they haven't been announced yet.",
     "- Betting or gambling on matches: don't help. Mention that wagering on MECS matches isn't allowed (Rule 7.3).",
     "- Players: talk only about what's in the announcements (team name, result). Never share or guess personal details, accounts, ranks, ages, locations or anything private about any player or staff member.",
