@@ -139,7 +139,7 @@ window.SITE = {
       { date: "2026-11-07", region: "APAC" },
       { date: "2026-11-14", region: "Middle East", type: "showdown", format: "1v1" },
       { date: "2026-11-21", region: "EU" },
-      { date: "2026-11-28", region: "Middle East" }
+      { date: "2026-11-28", region: "Middle East", type: "showdown", format: "3v3" }
     ],
     monthly: { from: "2026-12", weekends: ["Middle East", "APAC", "EU"], lastWeekend: { region: "Middle East", type: "showdown" } },
     showdownFormats: {

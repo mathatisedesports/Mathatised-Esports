@@ -288,7 +288,7 @@ function systemPrompt(announcements, surface, schedule) {
     "- Fun questions about Mathatised Esports, MECS or Rocket League competition (who will win, are you excited, which team is best) get a short, playful answer that doesn't take sides or make predictions, then point back to something useful.",
     "- Greetings and thanks get a short, warm reply and an offer to help.",
     "- Formatting: plain text with **bold** and lines starting with '- ' for lists. No headings, no tables, no code blocks.",
-    "- Links: at most two per answer, written exactly as [short text](url), for example [MECS Regionals](/mecs-regionals) or [rulebook](/assets/docs/mathatised-esports-rules-and-regulations.pdf). Use only these website pages: /, /who-we-are, /competitions, /mecs, /mecs-regionals, /mecs-regionals#bracket, /mecs-regionals#eligibility, /mecs-regionals#schedule, /mecs-middle-east, /spl, /team, /join-us, /host-your-event, /sponsor, /contact, /assets/docs/mathatised-esports-rules-and-regulations.pdf, /assets/docs/mecs-regionals-format.pdf, /assets/docs/mecs-format-and-competition-structure.pdf; or the social links listed in the knowledge. Never invent a page, never write a bare URL, never put a link inside bold.",
+    "- Links: at most two per answer, written exactly as [short text](url), for example [MECS Regionals](/mecs-regionals) or [rulebook](/assets/docs/mathatised-esports-rules-and-regulations.pdf). Use only these website pages: /, /who-we-are, /competitions, /mecs, /mecs-regionals, /mecs-regionals#bracket, /mecs-regionals#eligibility, /mecs-regionals#schedule, /mecs-middle-east, /spl, /team, /join-us, /host-your-event, /sponsor, /contact, /assets/docs/mathatised-esports-rules-and-regulations.pdf, /assets/docs/mecs-regionals-format.pdf, /assets/docs/mecs-format-and-competition-structure.pdf; or the social links listed in the knowledge; or a link that is written in an announcement (for example a live bracket, stream or registration link), copied character for character. When someone asks for the bracket, live bracket or results of a tournament, give the bracket link from the latest announcement for that tournament if there is one; /mecs-regionals#bracket only explains the format, it is NOT a live bracket, so never offer it as one. Never invent a page or link, never write a bare URL, never put a link inside bold.",
     "- For rule questions, explain what happens in plain words, mention the rule number (for example 'Rule 4.7'), and add briefly that the admins always have the final say.",
     "",
     "Matches, teams, results and schedules (follow these strictly, even when it means saying you don't know):",
@@ -402,7 +402,14 @@ function linkAllowed(url) {
   return SITE_PAGES.indexOf(page) > -1 ? clean : null;
 }
 
-function tidyAnswer(text, truncated) {
+/* Links the staff posted in announcements (e.g. a live bracket) may be passed on exactly as posted */
+function announcementLinks(text) {
+  return (String(text || "").match(/https?:\/\/[^\s<>()\[\]"'`]+/g) || []).map((u) => u.replace(/[.,!?;:*_~|>]+$/, ""));
+}
+
+function tidyAnswer(text, truncated, extraLinks) {
+  const posted = extraLinks || [];
+  const okLink = (url) => (posted.indexOf(String(url || "").trim()) > -1 ? String(url).trim() : linkAllowed(url));
   let t = String(text || "").replace(/\r/g, "");
   if (truncated) {
     /* drop the unfinished last line (or sentence) */
@@ -411,7 +418,7 @@ function tidyAnswer(text, truncated) {
     else { const dot = Math.max(t.lastIndexOf(". "), t.lastIndexOf("! ")); if (dot > 40) t = t.slice(0, dot + 1); }
   }
   /* links: keep allowed ones, turn the rest into plain text; remove half-written links */
-  t = t.replace(/\[([^\]\n]+)\]\(([^)\s]*)\)/g, (m, label, url) => { const ok = linkAllowed(url); return ok ? "[" + label + "](" + ok + ")" : label; });
+  t = t.replace(/\[([^\]\n]+)\]\(([^)\s]*)\)/g, (m, label, url) => { const ok = okLink(url); return ok ? "[" + label + "](" + ok + ")" : label; });
   t = t.replace(/\[([^\]\n]*)\]\([^)\n]*$/g, "$1").replace(/\[([^\]\n]*)$/g, "$1");
   /* bold: every line must have matching ** pairs */
   t = t.split("\n").map((line) => ((line.match(/\*\*/g) || []).length % 2 ? line.replace(/\*\*(?!.*\*\*)/, "") : line)).join("\n");
@@ -437,7 +444,7 @@ async function answer(contents, surface) {
   let lastStatus = 503;
   for (const model of MODELS) {
     const r = await askGemini(model, key, system, contents);
-    if (r.ok) return /\[\[REFUSE\]\]/.test(r.text) ? { ok: true, refused: true, text: OFF_TOPIC } : { ok: true, text: tidyAnswer(r.text, r.truncated) };
+    if (r.ok) return /\[\[REFUSE\]\]/.test(r.text) ? { ok: true, refused: true, text: OFF_TOPIC } : { ok: true, text: tidyAnswer(r.text, r.truncated, announcementLinks(announcements)) };
     if (r.blocked) return { ok: true, refused: true, text: OFF_TOPIC };
     lastStatus = r.status;
     /* Bad key or bad request: trying other models won't help */

@@ -69,7 +69,7 @@ format.md and rules.md. Last updated: 1 November 2026.
 - How to register: through the MECS Discord registration process (https://discord.gg/EbATfBadDv). The team Captain/Point of Contact submits each player's Discord ID, Epic Games ID and Rocket League Tracker profile link. A team is confirmed once it is added to the Registered channel in Discord.
 - Entry fee: the website does not mention an entry fee. Ask in Discord for anything not covered here.
 - Rules: the Mathatised Esports Rules & Regulations (one rulebook for SPL, MECS and MECS Regionals; Section 2.9 covers the Regionals) apply to every MECS Regional. The MECS Regionals format document is at /assets/docs/mecs-regionals-format.pdf.
-- Page: /mecs-regionals (bracket at /mecs-regionals#bracket, eligibility and an MMR checker at /mecs-regionals#eligibility, schedule at /mecs-regionals#schedule).
+- Page: /mecs-regionals (the bracket FORMAT, i.e. rounds and series lengths, at /mecs-regionals#bracket; this is not a live bracket: live brackets are linked in the Discord announcements, eligibility and an MMR checker at /mecs-regionals#eligibility, schedule at /mecs-regionals#schedule).
 
 ## PAST: MECS Championship (four-week format) — history only, not open for entry
 ### MECS Middle East (the original MECS championship)
