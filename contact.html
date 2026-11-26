@@ -22,12 +22,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261126c">
   <script>try{if(localStorage.getItem("mx-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
   <!-- Vercel Web Analytics (enable it in the Vercel dashboard: Project > Analytics) -->
   <script defer src="/_vercel/insights/script.js"></script>
-  <script src="assets/js/config.js" defer></script>
-  <script src="assets/js/site.js" defer></script>
+  <script src="assets/js/config.js?v=20261126c" defer></script>
+  <script src="assets/js/site.js?v=20261126c" defer></script>
 </head>
 <body data-page="contact">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -72,13 +72,68 @@
                 <select class="input" id="c-topic" name="topic" required data-render="contact-topics"></select>
               </div>
               <div class="field">
-                <label for="c-org">Team or organisation <span class="hint">(optional)</span></label>
+                <label for="c-org">Team, organisation or company <span class="hint">(optional)</span></label>
                 <input class="input" id="c-org" name="organisation" type="text" autocomplete="organization" maxlength="160">
               </div>
               <div class="field field--full">
                 <label for="c-discord">Discord username <span class="hint">(optional)</span></label>
                 <input class="input" id="c-discord" name="discord" type="text" maxlength="80">
               </div>
+
+              <!-- Extra questions, shown only for the matching topic (site.js: initForms) -->
+              <fieldset class="topic-fields field--full" data-topic="Host an event with us" hidden disabled>
+                <legend class="topic-legend">About your event</legend>
+                <div class="form-grid" style="margin-top:0">
+                  <div class="field">
+                    <label for="h-type">Event type <span class="req" aria-hidden="true">*</span></label>
+                    <select class="input" id="h-type" name="event_type" required>
+                      <option value="" disabled selected>Choose one</option>
+                      <option>Community tournament</option>
+                      <option>Brand activation or showmatch</option>
+                      <option>School or university event</option>
+                      <option>Creator or streamer invitational</option>
+                      <option>Online qualifier or cup</option>
+                      <option>Charity event</option>
+                      <option>Something else</option>
+                    </select>
+                  </div>
+                  <div class="field"><label for="h-game">Game <span class="req" aria-hidden="true">*</span></label><input class="input" id="h-game" name="game" type="text" required maxlength="120"></div>
+                  <div class="field"><label for="h-size">Expected teams or players <span class="hint">(optional)</span></label><input class="input" id="h-size" name="expected_size" type="text" maxlength="80" placeholder="e.g. 16 teams"></div>
+                  <div class="field"><label for="h-dates">Dates or timeframe <span class="hint">(optional)</span></label><input class="input" id="h-dates" name="timeframe" type="text" maxlength="120" placeholder="e.g. Two weekends in March"></div>
+                  <fieldset class="field field--full" data-required-group>
+                    <legend>Services you're interested in <span class="req" aria-hidden="true">*</span> <span class="hint">(choose at least one)</span></legend>
+                    <div class="check-grid">
+                      <label class="check"><input type="checkbox" name="services" value="Full event delivery">Full event delivery</label>
+                      <label class="check"><input type="checkbox" name="services" value="Tournament design">Tournament design</label>
+                      <label class="check"><input type="checkbox" name="services" value="Registration & seeding">Registration &amp; seeding</label>
+                      <label class="check"><input type="checkbox" name="services" value="Match-day operations">Match-day operations</label>
+                      <label class="check"><input type="checkbox" name="services" value="Broadcast & production">Broadcast &amp; production</label>
+                      <label class="check"><input type="checkbox" name="services" value="Casting & commentary">Casting &amp; commentary</label>
+                      <label class="check"><input type="checkbox" name="services" value="Content & highlights">Content &amp; highlights</label>
+                      <label class="check"><input type="checkbox" name="services" value="Community & Discord">Community &amp; Discord</label>
+                    </div>
+                  </fieldset>
+                </div>
+              </fieldset>
+
+              <fieldset class="topic-fields field--full" data-topic="Sponsorship or partnership" hidden disabled>
+                <legend class="topic-legend">About the partnership</legend>
+                <div class="form-grid" style="margin-top:0">
+                  <div class="field"><label for="s-site">Company website <span class="hint">(optional)</span></label><input class="input" id="s-site" name="website" type="url" maxlength="200" placeholder="https://"></div>
+                  <div class="field"><label for="s-timeline">Timeline <span class="hint">(optional)</span></label><input class="input" id="s-timeline" name="timeline" type="text" maxlength="120" placeholder="e.g. Next MECS season"></div>
+                  <fieldset class="field field--full" data-required-group>
+                    <legend>What interests you? <span class="req" aria-hidden="true">*</span> <span class="hint">(choose at least one)</span></legend>
+                    <div class="check-grid">
+                      <label class="check"><input type="checkbox" name="interests" value="Title / presenting partner">Title / presenting partner</label>
+                      <label class="check"><input type="checkbox" name="interests" value="Broadcast partner">Broadcast partner</label>
+                      <label class="check"><input type="checkbox" name="interests" value="Prize & tournament partner">Prize &amp; tournament partner</label>
+                      <label class="check"><input type="checkbox" name="interests" value="Content partner">Content partner</label>
+                      <label class="check"><input type="checkbox" name="interests" value="Community partner">Community partner</label>
+                      <label class="check"><input type="checkbox" name="interests" value="Something custom">Something custom</label>
+                    </div>
+                  </fieldset>
+                </div>
+              </fieldset>
               <div class="field field--full">
                 <label for="c-message">Message <span class="req" aria-hidden="true">*</span></label>
                 <textarea class="input" id="c-message" name="message" required maxlength="5000" placeholder="Tell us what you need."></textarea>
@@ -129,7 +184,7 @@
             <p>Start with the Championship Series format and bring your team.</p>
           </div>
           <div class="strip-actions">
-            <a class="btn btn-gold" href="/mecs">Explore MECS</a>
+            <a class="btn btn-gold" href="/mecs-regionals">Explore MECS</a>
             <a class="btn btn-outline" href="/join-us">Join the Team</a>
           </div>
         </div>

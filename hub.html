@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Every /hub/... address is served by this one page (vercel.json), so all
+       relative links resolve from the site root. -->
+  <base href="/">
+  <title>Tournament Hub | Mathatised Esports</title>
+  <meta name="description" content="Every Mathatised Esports tournament in one place: live brackets, results, teams, players and champions for MECS Regionals, the MECS Middle East Showdown, MECS and the SPL.">
+  <meta name="theme-color" content="#16223f">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Mathatised Esports">
+  <meta property="og:title" content="Tournament Hub | Mathatised Esports">
+  <meta property="og:description" content="Live brackets, results, teams, players and champions from every Mathatised Esports tournament.">
+  <meta property="og:image" content="https://mathatised-esports.vercel.app/assets/img/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://mathatised-esports.vercel.app/hub">
+  <meta name="twitter:image" content="https://mathatised-esports.vercel.app/assets/img/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://mathatised-esports.vercel.app/hub">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261126c">
+  <link rel="stylesheet" href="assets/css/hub.css?v=20261126c">
+  <script>try{if(localStorage.getItem("mx-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
+  <script defer src="/_vercel/insights/script.js"></script>
+  <script src="assets/js/config.js?v=20261126c" defer></script>
+  <script src="assets/js/site.js?v=20261126c" defer></script>
+  <script src="assets/js/hub.js?v=20261126c" defer></script>
+</head>
+<body data-page="hub">
+  <a class="skip-link" href="/hub" id="hub-skip">Skip to content</a>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main" tabindex="-1">
+    <div id="hub-root" class="hub" aria-live="polite">
+      <div class="container hub-loading"><span class="hub-spinner" aria-hidden="true"></span> Loading the Tournament Hub…</div>
+    </div>
+  </main>
+
+  <dialog id="hub-match" class="hub-dialog" aria-labelledby="hub-match-title"></dialog>
+
+  <footer id="site-footer"></footer>
+</body>
+</html>

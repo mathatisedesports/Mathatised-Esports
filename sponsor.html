@@ -22,12 +22,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261126c">
   <script>try{if(localStorage.getItem("mx-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
   <!-- Vercel Web Analytics (enable it in the Vercel dashboard: Project > Analytics) -->
   <script defer src="/_vercel/insights/script.js"></script>
-  <script src="assets/js/config.js" defer></script>
-  <script src="assets/js/site.js" defer></script>
+  <script src="assets/js/config.js?v=20261126c" defer></script>
+  <script src="assets/js/site.js?v=20261126c" defer></script>
 </head>
 <body data-page="sponsor">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -42,7 +42,7 @@
           <p class="lead">Partner with Mathatised Esports to reach competitive players and esports fans through live broadcasts, casting, content and an international community.</p>
           <div class="hero-actions">
             <a class="btn btn-gold" href="#enquiry">Become a Sponsor</a>
-            <a class="btn btn-light" href="/mecs">Explore MECS</a>
+            <a class="btn btn-light" href="/mecs-regionals">Explore MECS</a>
           </div>
         </div>
       </div>
@@ -84,23 +84,6 @@
       </div>
     </section>
 
-    <!-- VISIBILITY -->
-    <section class="section" aria-labelledby="vis-title">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow">Visibility</p>
-          <h2 id="vis-title">Where your brand shows up</h2>
-        </div>
-        <div class="visibility-map">
-          <div class="vis-item reveal"><span data-icon="monitor"></span><div><h3>Stream overlays</h3><p>Branded placements on live match-day broadcasts.</p></div></div>
-          <div class="vis-item reveal"><span data-icon="mic"></span><div><h3>Caster mentions</h3><p>Natural reads and segment call-outs from our casters.</p></div></div>
-          <div class="vis-item reveal"><span data-icon="share"></span><div><h3>Social content</h3><p>Clips, graphics and recaps across our social channels.</p></div></div>
-          <div class="vis-item reveal"><span data-icon="message"></span><div><h3>Discord community</h3><p>Announcements, events and giveaways where players gather.</p></div></div>
-          <div class="vis-item reveal"><span data-icon="globe"></span><div><h3>Website &amp; competition pages</h3><p>Partner placement on competition pages like MECS.</p></div></div>
-          <div class="vis-item reveal"><span data-icon="megaphone"></span><div><h3>Match graphics &amp; announcements</h3><p>Schedules, results and champion graphics.</p></div></div>
-        </div>
-      </div>
-    </section>
 
     <!-- PROCESS -->
     <section class="section section--alt" aria-labelledby="process-title">
@@ -120,54 +103,17 @@
     </section>
 
     <!-- ENQUIRY -->
-    <section class="section" id="enquiry" aria-labelledby="enquiry-title">
-      <div class="container contact-grid contact-grid--rev contact-grid--sticky">
-        <div class="reveal">
-          <p class="eyebrow">Sponsorship enquiry</p>
-          <h2 id="enquiry-title" style="font-size:clamp(1.6rem,2.5vw,2.2rem)">Let's build something together</h2>
-          <p class="lead" style="margin-top:16px">Tell us a little about your brand and what you'd like to achieve. We'll come back with ideas and next steps.</p>
-          <ul class="check-list feature-list">
-            <li>Every package is tailored, with no fixed tiers</li>
-            <li>Short-term activations or season-long partnerships</li>
-            <li>Placements across broadcast, content and community</li>
-          </ul>
-          <p class="note">Prefer email? Write to <a class="text-link" data-link="email" data-email-text>mathatisedesports@gmail.com</a></p>
-          <div class="brand-panel brand-panel--metrics">
-            <img src="assets/img/logo-light.webp" alt="" width="760" height="876" loading="lazy">
-            <p class="brand-panel__label">Mathatised Esports in numbers</p>
-            <dl class="mini-metrics" data-render="highlights"></dl>
+    <section class="section section--tight" id="enquiry" aria-labelledby="enquiry-title">
+      <div class="container">
+        <div class="strip reveal">
+          <div>
+            <h2 id="enquiry-title">Let's build something together</h2>
+            <p>Every package is tailored, from one-off activations to season-long partnerships. Tell us about your brand and we'll come back with ideas.</p>
           </div>
-        </div>
-
-        <div class="card form-card">
-          <form data-form data-subject="Mathatised website — Sponsorship enquiry" novalidate>
-            <input type="hidden" name="topic" value="Sponsorship or partnership">
-            <div class="form-grid" style="margin-top:0">
-              <div class="field"><label for="s-name">Your name <span class="req" aria-hidden="true">*</span></label><input class="input" id="s-name" name="name" type="text" autocomplete="name" required maxlength="120"></div>
-              <div class="field"><label for="s-email">Email address <span class="req" aria-hidden="true">*</span></label><input class="input" id="s-email" name="email" type="email" autocomplete="email" required maxlength="160"></div>
-              <div class="field"><label for="s-company">Company or brand <span class="req" aria-hidden="true">*</span></label><input class="input" id="s-company" name="company" type="text" autocomplete="organization" required maxlength="160"></div>
-              <div class="field"><label for="s-site">Website <span class="hint">(optional)</span></label><input class="input" id="s-site" name="website" type="url" maxlength="200" placeholder="https://"></div>
-              <fieldset class="field field--full" data-required-group>
-                <legend>What interests you? <span class="req" aria-hidden="true">*</span> <span class="hint">(choose at least one)</span></legend>
-                <div class="check-grid">
-                  <label class="check"><input type="checkbox" name="interests" value="Title / presenting partner">Title / presenting partner</label>
-                  <label class="check"><input type="checkbox" name="interests" value="Broadcast partner">Broadcast partner</label>
-                  <label class="check"><input type="checkbox" name="interests" value="Prize & tournament partner">Prize &amp; tournament partner</label>
-                  <label class="check"><input type="checkbox" name="interests" value="Content partner">Content partner</label>
-                  <label class="check"><input type="checkbox" name="interests" value="Community partner">Community partner</label>
-                  <label class="check"><input type="checkbox" name="interests" value="Something custom">Something custom</label>
-                </div>
-              </fieldset>
-              <div class="field field--full"><label for="s-timeline">Timeline <span class="hint">(optional)</span></label><input class="input" id="s-timeline" name="timeline" type="text" maxlength="120" placeholder="e.g. Next MECS season"></div>
-              <div class="field field--full"><label for="s-message">Message <span class="req" aria-hidden="true">*</span></label><textarea class="input" id="s-message" name="message" required maxlength="5000" placeholder="Your goals, audience and any ideas you already have."></textarea></div>
-            </div>
-            <div class="hp" aria-hidden="true"><label for="s-honey">Leave this empty</label><input id="s-honey" type="text" name="_honey" tabindex="-1" autocomplete="off"></div>
-            <div class="form-actions">
-              <button class="btn btn-gold" type="submit"><span data-icon="send"></span>Send Sponsorship Enquiry</button>
-              <p class="form-privacy">Fields marked * are required.</p>
-            </div>
-            <div class="form-status" role="status" aria-live="polite" tabindex="-1" hidden></div>
-          </form>
+          <div class="strip-actions">
+            <a class="btn btn-gold" href="/contact?topic=Sponsorship%20or%20partnership#contact-form"><span data-icon="send"></span>Send a Sponsorship Enquiry</a>
+            <a class="btn btn-outline" data-link="email">Email us</a>
+          </div>
         </div>
       </div>
     </section>

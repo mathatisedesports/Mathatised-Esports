@@ -22,12 +22,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261126c">
   <script>try{if(localStorage.getItem("mx-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
   <!-- Vercel Web Analytics (enable it in the Vercel dashboard: Project > Analytics) -->
   <script defer src="/_vercel/insights/script.js"></script>
-  <script src="assets/js/config.js" defer></script>
-  <script src="assets/js/site.js" defer></script>
+  <script src="assets/js/config.js?v=20261126c" defer></script>
+  <script src="assets/js/site.js?v=20261126c" defer></script>
 </head>
 <body data-page="who-we-are">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -37,33 +37,34 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-inner">
         <div>
-          <p class="eyebrow">Who we are</p>
+          <p class="eyebrow">About us</p>
           <h1 id="hero-title">An esports organization built around players.</h1>
-          <p class="lead">We organise tournaments, build communities, produce live broadcasts with professional casting, and create opportunities for players to showcase themselves.</p>
+          <p class="lead">We run tournaments, produce live broadcasts with professional casting, and give players a stage to be seen.</p>
           <div class="hero-actions">
-            <a class="btn btn-gold" href="/competitions">See the Competition</a>
-            <a class="btn btn-light" href="/team">Meet the Team</a>
+            <a class="btn btn-gold" href="/hub">See Our Tournaments</a>
+            <a class="btn btn-light" href="#team">Meet the Team</a>
           </div>
         </div>
       </div>
     </section>
 
     <section class="section" aria-labelledby="story-title">
-      <div class="container split split--sticky">
-        <div>
-          <div class="section-head" style="margin-bottom:0">
-            <p class="eyebrow">Our story</p>
-            <h2 id="story-title">Why Mathatised exists</h2>
-          </div>
-          <div class="brand-panel reveal">
-            <img src="assets/img/logo-light.webp" alt="Mathatised Esports logo" width="760" height="876" loading="lazy">
-            <p class="brand-panel__pillars">Competition · Growth · Opportunity · Recognition</p>
-          </div>
+      <div class="container split split--center story-split">
+        <div class="brand-panel reveal">
+          <img src="assets/img/logo-light.webp" alt="Mathatised Esports logo" width="760" height="876" loading="lazy">
+          <p class="brand-panel__pillars">Competition · Growth · Opportunity · Recognition</p>
         </div>
-        <div class="prose reveal">
-          <p>Mathatised Esports started with a simple frustration: plenty of players can compete at a high level, and very few of them get seen doing it. Results disappear into a bracket screenshot, and the performance disappears with them.</p>
-          <p>So we build the whole thing around the player. The format is designed to produce real series against real opposition. The broadcast exists so those series have an audience. The content exists so a standout performance lives longer than the match it happened in.</p>
-          <p>Today that means championships with structured formats, a published rulebook, dedicated admins and referees, prize pools, and fully produced live broadcasts with casting. Players of every level get the chance to compete alongside high-ranked, semi-pro and pro players, and our broadcasts have reached more than 50,000 viewers.</p><p><strong>Everything we run exists for the players in it.</strong> The competition gives them a stage, the broadcast puts them in the spotlight, and the community brings everyone together around them.</p>
+        <div class="reveal">
+          <p class="eyebrow">Our story</p>
+          <h2 id="story-title">Why Mathatised exists</h2>
+          <p class="story-lead">Plenty of players can compete at a high level. Very few get seen doing it.</p>
+          <p class="story-text">A great series usually ends as a bracket screenshot. We wanted it to end up in front of an audience, so we built our events around the players:</p>
+          <ul class="story-points">
+            <li><span data-icon="trophy"></span>Proper formats, one rulebook and dedicated admins</li>
+            <li><span data-icon="broadcast"></span>Every series live, with production and casting</li>
+            <li><span data-icon="star"></span>Highlights and a lasting record of every result</li>
+          </ul>
+          <p class="story-close">Everything we run exists for the players in it.</p>
         </div>
       </div>
     </section>
@@ -75,23 +76,25 @@
           <h2 id="believe-title">Four principles we build on</h2>
         </div>
         <div class="grid g-2">
-          <article class="card card--hover"><span class="card-icon" data-icon="shield"></span><h3 class="card-title">Competition should mean something</h3><p>A tournament should give players more than a bracket. Structure, standards and stakes are what make a result worth earning.</p></article>
-          <article class="card card--hover"><span class="card-icon" data-icon="users"></span><h3 class="card-title">Players deserve a stage</h3><p>Players should have the chance to demonstrate what they can do in front of an audience, not only in a private lobby.</p></article>
-          <article class="card card--hover"><span class="card-icon" data-icon="growth"></span><h3 class="card-title">High-level competition creates opportunity</h3><p>Strong competition gives players the chance to test themselves and create moments people remember.</p></article>
-          <article class="card card--hover"><span class="card-icon" data-icon="globe"></span><h3 class="card-title">Esports is global</h3><p>We're not built around one country or region. Players come to us from different countries, backgrounds and competitive levels.</p></article>
+          <article class="card card--hover"><span class="card-icon" data-icon="shield"></span><h3 class="card-title">Competition should mean something</h3><p>Structure, standards and stakes make a result worth earning.</p></article>
+          <article class="card card--hover"><span class="card-icon" data-icon="users"></span><h3 class="card-title">Players deserve a stage</h3><p>Great play belongs in front of an audience, not only in a private lobby.</p></article>
+          <article class="card card--hover"><span class="card-icon" data-icon="growth"></span><h3 class="card-title">High-level competition creates opportunity</h3><p>Strong opposition is how players test themselves and create moments people remember.</p></article>
+          <article class="card card--hover"><span class="card-icon" data-icon="globe"></span><h3 class="card-title">Esports is global</h3><p>Our competitions are open to players from every region.</p></article>
         </div>
+        <p class="eyebrow eyebrow--sm" style="margin-top:36px">Open to players from</p>
+        <div class="reveal" data-render="regions"></div>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="global-title">
+    <section class="section" id="team" aria-labelledby="team-title">
       <div class="container">
         <div class="section-head">
-          <p class="eyebrow">Our global approach</p>
-          <h2 id="global-title">Different regions. One competitive platform.</h2>
-          <p class="lead">Our competitions are open to players from all over the world. Wherever you play from, if you're ready to compete, you're invited. No single country, no single region.</p>
+          <p class="eyebrow">Our team</p>
+          <h2 id="team-title">The people behind the competition</h2>
+          <p class="lead">Competition design, broadcast, casting, content and community: the roster that makes match days happen.</p>
         </div>
-        <p class="eyebrow eyebrow--sm">Open to players from</p>
-        <div class="reveal" data-render="regions"></div>
+        <div class="team-grid" data-render="team"></div>
+        <p class="note" style="margin-top:28px">Want to cast, create or help run competitions? <a class="text-link" href="/join-us">See the open roles <span data-icon="arrow"></span></a></p>
       </div>
     </section>
 
@@ -101,7 +104,7 @@
         <p>Wherever you play from, there's a place for your team.</p>
         <div class="cta-actions">
           <a class="btn btn-gold" data-link="discord">Join Discord</a>
-          <a class="btn btn-light" href="/mecs">Explore MECS</a>
+          <a class="btn btn-light" href="/mecs-regionals">Explore MECS</a>
         </div>
       </div>
     </section>

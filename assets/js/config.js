@@ -131,7 +131,8 @@ window.SITE = {
                month's format is announced, add it here, e.g. "2026-12": "3v3".
                Until then that month shows as "1v1 or 3v3".
      Numbering is automatic: MECS APAC I, II…; MECS Middle East 1v1 Showdown I,
-     MECS Middle East 3v3 Showdown II… (Showdowns share one count). The winner
+     MECS Middle East 3v3 Showdown I… (1v1 and 3v3 are counted separately; a
+     month whose format isn't set yet shows without a number). The winner
      is "<event name> Champion", e.g. MECS APAC I Champion.
   --------------------------------------------------------------------------- */
   regionals: {
@@ -148,6 +149,68 @@ window.SITE = {
     show: 6   /* how many upcoming weekends the MECS Regionals page lists */
   },
 
+  /* ---------------------------------------------------------------------------
+     TOURNAMENT HUB  (/hub)
+     The tournaments, brackets, teams, players, scores and prizes all come from
+     the tournament tool automatically. This block only decides how they are
+     grouped and named on the site, plus a few things the tool doesn't have.
+
+     series:  the series pages. A new tournament from the tool joins the first
+              series whose `match` words appear in its name (lower case), so new
+              events sort themselves. Anything that matches nothing goes to
+              "Other Tournaments".
+     events:  per tournament (key = its address in the tool, e.g.
+              "mecs-regionals-eu-i"): series, short address (path) and the
+              official name to show. Optional: about, watch (a VOD/stream link),
+              start / end ("YYYY-MM-DD", only used when the tool has no dates).
+              Events not listed here still appear, named as in the tool.
+     players: alternate IDs. "MainName": ["OtherName", "OldName"] joins a
+              player's history across names.
+     teams:   the same for teams that renamed: "Main Team": ["Old Name"].
+  --------------------------------------------------------------------------- */
+  hub: {
+    series: [
+      /* short: the one line shown on the Hub's series cards; about: the series page intro */
+      { key: "mecs-regionals", name: "MECS Regionals", match: ["regionals"], page: "/mecs-regionals",
+        short: "Weekend 2v2 tournaments in the Middle East, APAC and EU.",
+        about: "Eight-team 2v2 tournaments across the Middle East, APAC and EU, played over a single weekend in a double-elimination bracket." },
+      { key: "mecs-showdown", name: "MECS Middle East Showdown", match: ["showdown"], page: "/mecs-regionals#schedule",
+        short: "A monthly 1v1 or 3v3 event in the Middle East.",
+        about: "A separate monthly event on the last weekend of each month in the Middle East, played as 1v1 or 3v3 depending on the month." },
+      { key: "mecs", name: "MECS Championship", match: ["championship series", "mecs"],
+        short: "The original four-week MECS championship.",
+        about: "The original Mathatised Esports Championship Series: a four-week championship with a group stage, a two-legged qualification round and a double-elimination championship bracket." },
+      { key: "spl", name: "South Asia Premier League", match: ["spl", "premier league"],
+        short: "Our first championship: a 3v3 and a 2v2 tournament.",
+        about: "Mathatised Esports' first championship (August–September 2026): a 3v3 and a 2v2 tournament, 16 teams each, double elimination on Middle East servers, broadcast live with dedicated casting. Players came from Pakistan, India, Saudi Arabia, Jordan, Singapore, Malaysia, Australia and more.",
+        facts: [["Viewers", "50,000+"], ["Players", "120+"], ["Prize pools", "~$250"]] }
+    ],
+    events: {
+      "mecs-regionals-apac-i": { series: "mecs-regionals", path: "apac-i", name: "MECS APAC I" },
+      "mecs-regionals-eu-i": { series: "mecs-regionals", path: "eu-i", name: "MECS EU I" },
+      "mecs-1v1-showdown": { series: "mecs-showdown", path: "1v1-showdown-i", name: "MECS Middle East 1v1 Showdown I" },
+      "mathatised-esports-championship-series": { series: "mecs", path: "middle-east", name: "MECS Middle East", start: "2026-10-10", end: "2026-11-01",
+        about: "The first edition of the Mathatised Esports Championship Series, on Middle East servers over four weekends. 24 teams (Platinum rank or above) played eight round-robin groups of three; group winners went straight to the Championship Bracket, runners-up played a two-legged qualification round (ten matches per tie, decided on match wins, then total goals), and the final 12 teams played a double-elimination bracket with a Grand Final bracket reset. Nothing won the title on 1 November.",
+        docs: [["Format (PDF)", "/assets/docs/mecs-format-and-competition-structure.pdf"]] },
+      "spl-2v2": { series: "spl", path: "spl-2v2", name: "SPL 2v2 Championship",
+        about: "The second SPL tournament: 16 teams in a 2v2 double-elimination bracket over two weekends on Middle East servers, with an international field." }
+    },
+    /* Past tournaments that aren't in the tool. Shown in the Hub with their
+       podium; add one the same way if you want an older event on record. */
+    archive: [
+      { slug: "spl-3v3", series: "spl", path: "spl-3v3", name: "SPL 3v3 Championship", start: "2026-08-29", end: "2026-09-06",
+        region: "Middle East", teams: 16, players: 70, prize: "~$150", format: "3v3 · Double elimination", logo: "/assets/img/spl-logo.webp",
+        about: "The first SPL tournament: 16 teams in a 3v3 double-elimination bracket over two weekends (29–30 August and 5–6 September) on Middle East servers, with players from multiple regions.",
+        podium: ["Team Top Five", "Team Pigeon Lovers", "Team Revenant"] }
+    ],
+    players: {
+      /* "FNSi": ["FNSi_alt"], */
+    },
+    teams: {
+      /* "Team Turkiye": ["Turkiye"], */
+    }
+  },
+
   /* Regions shown where we talk about who can compete (everywhere except the SPL page). */
   openRegions: ["North America", "Europe", "MENA", "South America", "Oceania", "APAC", "Sub-Saharan Africa"],
 
@@ -156,17 +219,9 @@ window.SITE = {
   --------------------------------------------------------------------------- */
   nav: [
     { page: "home",        label: "Home",        href: "/" },
-    { page: "who-we-are",  label: "Who We Are",  href: "/who-we-are" },
-    { page: "competitions",label: "Competitions",href: "/competitions" },
-    {
-      label: "MECS",
-      children: [
-        { page: "mecs",             label: "MECS Overview",    href: "/mecs",             text: "The series, its mission and how to compete." },
-        { page: "mecs-regionals",   label: "MECS Regionals",   href: "/mecs-regionals",   text: "Middle East, APAC and EU every month." },
-        { page: "mecs-middle-east", label: "MECS Middle East", href: "/mecs-middle-east", text: "The original four-week championship." }
-      ]
-    },
-    { page: "team",        label: "Team",        href: "/team" },
+    { page: "mecs-regionals", label: "MECS",     href: "/mecs-regionals" },
+    { page: "hub",         label: "Tournament Hub", href: "/hub" },
+    { page: "who-we-are",  label: "About",       href: "/who-we-are" },
     { page: "join-us",     label: "Join Us",     href: "/join-us" },
     {
       label: "Partner",
@@ -179,15 +234,16 @@ window.SITE = {
   ],
 
   /* ---------------------------------------------------------------------------
-     KEY NUMBERS (band under the Home hero). Update as they grow.
-     Prize pools: SPL 2v2 $100 + SPL 3v3 ~$150 + MECS Middle East $150.
-     Players: SPL 3v3 ~70–80 + SPL 2v2 ~50 + MECS ~60–70.
+     KEY NUMBERS (band under the Home hero).
+     Numbers with a `stat` are worked out automatically from the tournament
+     tool's data (plus hub.archive below); `value` is only shown until that
+     loads. Broadcast viewers aren't in the tool, so update that one by hand.
   --------------------------------------------------------------------------- */
   highlights: [
     { value: "50,000+", label: "Broadcast viewers" },
-    { value: "$400+",   label: "In prize pools" },
-    { value: "180+",    label: "Players competed" },
-    { value: "3",       label: "Championship tournaments" }
+    { value: "$450+",   label: "In prize pools", stat: "prize" },
+    { value: "170+",    label: "Players competed", stat: "players" },
+    { value: "6",       label: "Tournaments run", stat: "tournaments" }
   ],
 
   /* ---------------------------------------------------------------------------
@@ -225,7 +281,7 @@ window.SITE = {
       eligibility: "Platinum rank or above",
       prize: "$150",
       result: "Champion — Nothing · 2nd Fury X BomX · 3rd 7",
-      href: "/mecs-middle-east"
+      href: "/hub/mecs/middle-east"
     },    {
       code: "SPL",
       name: "South Asia Premier League",
@@ -238,7 +294,7 @@ window.SITE = {
       dates: "29 August – 20 September",
       prize: "3v3: ~$150 · 2v2: $100",
       result: "3v3 Champion — Team Top Five · 2v2 Champion — Fury X BomX",
-      href: "/spl"
+      href: "/hub/spl"
     }
   ],
 

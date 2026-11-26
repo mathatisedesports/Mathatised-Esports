@@ -34,13 +34,12 @@ format.md and rules.md. Last updated: 1 November 2026.
 
 ## Website pages
 - Home: /
-- Who We Are: /who-we-are
-- Competitions (all competitions and results): /competitions
-- MECS overview (the series): /mecs
-- MECS Regionals (weekly tournaments, schedule, eligibility): /mecs-regionals
-- MECS Middle East (the original four-week championship): /mecs-middle-east
-- South Asia Premier League (SPL): /spl
-- Team: /team
+- MECS (the series and the MECS Regionals: format, eligibility, MMR checker, schedule, rules): /mecs-regionals
+- Tournament Hub (every tournament's bracket, results, teams, players and champions): /hub
+- MECS Middle East (past championship, in the Tournament Hub): /hub/mecs/middle-east
+- South Asia Premier League (SPL, past, in the Tournament Hub): /hub/spl
+- About (who we are, our principles and our team): /who-we-are (the team is at /who-we-are#team)
+- Host Your Event and Become a Sponsor are info pages; enquiries for both go through the Contact form, which shows extra questions for those topics: /contact
 - Join Us (open staff roles): /join-us
 - Host Your Event: /host-your-event
 - Become a Sponsor: /sponsor
@@ -61,26 +60,28 @@ format.md and rules.md. Last updated: 1 November 2026.
 - Eligibility (Rule 3.13): NO rank requirement; players of any rank can enter. The two main-lineup players need a combined peak MMR of at least 2,800, with a 50 MMR tolerance: a combined peak MMR of 2,750 or higher meets the requirement. Each player's peak MMR is their highest peak MMR across all formats (1v1, 2v2, 3v3 and others); the two players' peaks are added together. The substitute does not count towards the combined MMR. Accounts are verified through each player's Rocket League Tracker profile (Rule 3.3). Final eligibility decisions are made by the admins.
 - The old "Champion rank or above" requirement does NOT apply to MECS Regionals.
 - What you play for: the title. Every MECS Regional (and every 1v1 Showdown) crowns a champion, e.g. MECS APAC I Champion: the crown, the bragging rights and your name in MECS history. IMPORTANT: never mention any money, cash prize, prize pool amount or payment schedule for the MECS Regionals or the 1v1 Showdown. If asked about the prize or prize pool, answer professionally that the Regionals are played for the title and the crown (for example "Each MECS Regional is played for the title: win, and you're crowned MECS APAC I Champion"), and point to Discord for anything else.
-- Champion title: "MECS <Region> <Roman numeral> Champion", for example MECS APAC I Champion, MECS EU I Champion, MECS Middle East I Champion. Each region's events are numbered I, II, III and so on. The Showdown winner is "MECS Middle East 1v1 Showdown <numeral> Champion" or "MECS Middle East 3v3 Showdown <numeral> Champion", depending on that month's format (Showdowns share one numbering).
+- Champion title: "MECS <Region> <Roman numeral> Champion", for example MECS APAC I Champion, MECS EU I Champion, MECS Middle East I Champion. Each region's events are numbered I, II, III and so on. The Showdown winner is "MECS Middle East 1v1 Showdown <numeral> Champion" or "MECS Middle East 3v3 Showdown <numeral> Champion", depending on that month's format. 1v1 and 3v3 Showdowns are numbered separately: MECS Middle East 1v1 Showdown I was 14–15 Nov 2026 and MECS Middle East 3v3 Showdown I is 28–29 Nov 2026.
 - Broadcast and content: every match is livestreamed with professional casting and production on YouTube, Twitch and Kick. Players' best moments are also turned into highlights and proper edits shared on YouTube Shorts, TikTok, Instagram and Facebook, so performances reach people everywhere, not just on the stream.
 - Regions: the Middle East, APAC and EU for now, with more regions planned.
-- Schedule: see the MECS REGIONALS SCHEDULE section (exact computed dates). November 2026: MECS APAC I 7–8 Nov, MECS Middle East 1v1 Showdown I 14–15 Nov, MECS EU I 21–22 Nov, MECS Middle East I 28–29 Nov. From December 2026 every month follows the same pattern: 1st weekend Middle East Regional, 2nd weekend APAC Regional, 3rd weekend EU Regional, last weekend MECS Middle East Showdown (1v1 or 3v3 depending on the month). In a month with five weekends, the 4th weekend is not decided yet (it will be announced in Discord).
+- Schedule: see the MECS REGIONALS SCHEDULE section (exact computed dates). November 2026: MECS APAC I 7–8 Nov, MECS Middle East 1v1 Showdown I 14–15 Nov, MECS EU I 21–22 Nov, MECS Middle East 3v3 Showdown I 28–29 Nov. The first Middle East Regional, MECS Middle East I, is on 5–6 Dec 2026. From December 2026 every month follows the same pattern: 1st weekend Middle East Regional, 2nd weekend APAC Regional, 3rd weekend EU Regional, last weekend MECS Middle East Showdown (1v1 or 3v3 depending on the month). In a month with five weekends, the 4th weekend is not decided yet (it will be announced in Discord).
 - MECS Middle East Showdown: a separate monthly event in the Middle East (ME4), on the last weekend of each month. Depending on the month it is played as 1v1 (MECS Middle East 1v1 Showdown) or 3v3 (MECS Middle East 3v3 Showdown); which one is announced in Discord each month. Showdown I (14–15 Nov 2026) was the MECS Middle East 1v1 Showdown I. It is not one of the 2v2 Regionals. Its registration, eligibility and other details are announced in Discord; don't describe it beyond that unless an announcement does.
 - How to register: through the MECS Discord registration process (https://discord.gg/EbATfBadDv). The team Captain/Point of Contact submits each player's Discord ID, Epic Games ID and Rocket League Tracker profile link. A team is confirmed once it is added to the Registered channel in Discord.
 - Entry fee: the website does not mention an entry fee. Ask in Discord for anything not covered here.
 - Rules: the Mathatised Esports Rules & Regulations (one rulebook for SPL, MECS and MECS Regionals; Section 2.9 covers the Regionals) apply to every MECS Regional. The MECS Regionals format document is at /assets/docs/mecs-regionals-format.pdf.
 - Page: /mecs-regionals (the bracket FORMAT, i.e. rounds and series lengths, at /mecs-regionals#bracket; this is not a live bracket: live brackets are linked in the Discord announcements, eligibility and an MMR checker at /mecs-regionals#eligibility, schedule at /mecs-regionals#schedule).
+- Tournament Hub: /hub on the website has every Mathatised tournament with live brackets, all match scores, teams, rosters, players and champions, updated automatically from the tournament tool. Series pages: /hub/mecs-regionals, /hub/mecs-showdown, /hub/mecs, /hub/spl. Teams: /hub/teams, players: /hub/players. When someone asks for a bracket, results, a team or a player, point them to the Tournament Hub (or the exact tournament page if you know it, e.g. /hub/mecs-regionals/eu-i).
 
 ## PAST: MECS Championship (four-week format) — history only, not open for entry
 ### MECS Middle East (the original MECS championship)
 - The first MECS edition, played 10 October to 1 November 2026 on Middle East servers (ME4). COMPLETED. Final placements: 1st (MECS Middle East Champion) Nothing: Zwix, Izn and Troyz (sub). 2nd Fury X BomX: Zost and V7gro. 3rd 7: HMS, Rdlvv and Sighfive (sub). The champion was crowned on 1 November 2026.
 - Format: 24 teams, Platinum rank or above, $150 prize pool, four weekends: Group Stage (10–11 Oct: 8 groups of 3, BO3 round-robin; 1st to the bracket, 2nd to qualification, 3rd out), Two-Legged Qualification Round (17–18 Oct: the 8 second-place teams in 4 matchups of ten matches, five per day; most match wins advances, total goals as the tiebreaker; 4 winners go through), and a 12-team double-elimination Championship Bracket (24–25 Oct and 31 Oct – 1 Nov; BO3 opening rounds, BO5 quarterfinals and semifinals, BO7 finals, Grand Final BO7 with a bracket reset). Seeding used three pots of eight.
 - The MECS Championship format document (/assets/docs/mecs-format-and-competition-structure.pdf) describes this four-week championship structure. It does NOT apply to MECS Regionals.
-- Page: /mecs-middle-east.
+- Page: /hub/mecs/middle-east (full bracket, groups, two-legged ties, results and rosters in the Tournament Hub).
 ## South Asia Premier League (SPL), concluded
 - A successful Mathatised Esports championship with two double-elimination tournaments, 16 teams each, on Middle East servers, played across weekends with live casted broadcasts. International fields with players from Pakistan, India, Saudi Arabia, Jordan, Singapore, Malaysia, Australia and other regions.
 - SPL 3v3: about $150 prize pool. Match days 29–30 August and 5–6 September. 1st Team Top Five, 2nd Team Pigeon Lovers, 3rd Team Revenant.
 - SPL 2v2: $100 prize pool. Match days 12–13 and 19–20 September. 1st Fury X BomX, 2nd Kl Banana, 3rd UncsWhoDunc.
+- Page: /hub/spl (both SPL tournaments in the Tournament Hub).
 - SPL numbers: 50,000+ viewers, 120+ players, ~$250 total prize pool.
 - Page: /spl.
 

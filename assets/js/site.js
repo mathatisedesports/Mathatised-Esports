@@ -151,11 +151,15 @@
       var sat = Date.parse(e.date + "T00:00:00Z");
       var sun = new Date(sat + DAY_MS).toISOString().slice(0, 10);
       var numeral = "", name = "To be announced";
-      if (e.type !== "open") {
-        var k = e.type + ":" + e.region;
+      if (e.type === "showdown" && !e.format) {
+        /* format not announced yet: its number depends on whether it's 1v1 or 3v3 */
+        name = "MECS " + e.region + " Showdown";
+      } else if (e.type !== "open") {
+        /* each Showdown format has its own count: 1v1 Showdown I, II…; 3v3 Showdown I, II… */
+        var k = e.type + ":" + e.region + ":" + (e.format || "");
         count[k] = (count[k] || 0) + 1;
         numeral = roman(count[k]);
-        name = "MECS " + e.region + (e.type === "showdown" ? " " + (e.format ? e.format + " " : "") + "Showdown " : " ") + numeral;
+        name = "MECS " + e.region + (e.type === "showdown" ? " " + e.format + " Showdown " : " ") + numeral;
       }
       return {
         name: name, region: e.region, type: e.type, numeral: numeral, sat: e.date, sun: sun,
@@ -172,6 +176,29 @@
     return a.getUTCDate() + (m(a) === m(b) ? "" : " " + m(a)) + "–" + b.getUTCDate() + " " + m(b);
   }
   SITE.regionalsList = regionalsList;
+
+  /* Headline numbers from the tournament tool's data (/api/stats), plus past
+     events that aren't in the tool (config: hub.archive). null if unavailable. */
+  var statsPromise = null;
+  function hubStats() {
+    if (statsPromise) return statsPromise;
+    if (location.protocol === "file:" || !window.fetch) return (statsPromise = Promise.resolve(null));
+    statsPromise = fetch("/api/stats").then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
+      if (!s || !s.ok) return null;
+      var known = {}, starts = {};
+      (s.events || []).forEach(function (e) { known[e.slug] = true; if (e.start) starts[e.start] = true; });
+      ((SITE.hub && SITE.hub.archive) || []).forEach(function (a) {
+        if (known[a.slug] || (a.start && starts[a.start])) return; /* already in the tool */
+        s.tournaments += 1;
+        s.players += a.players || 0;
+        var m = String(a.prize || "").replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
+        if (m) s.prize += Number(m[1]);
+      });
+      return s;
+    }).catch(function () { return null; });
+    return statsPromise;
+  }
+  SITE.icon = icon; /* shared with the Tournament Hub (hub.js) */
 
   function socialIcons(variant) {
     return '<ul class="social-list ' + (variant ? "social-list--" + variant : "") + '">' +
@@ -251,15 +278,21 @@
   function renderFooter() {
     var mount = doc.getElementById("site-footer");
     if (!mount) return;
-    /* Four short columns. Menu groups (MECS editions, Partner pages) come from config.js,
-       so a new MECS edition added to the menu shows up here automatically. */
-    var explore = [], competitions = [{ label: "All Competitions", href: "/competitions" }], partner = [];
+    /* Four short columns. Menu groups (About, Partner) come from config.js; the
+       competitions column links MECS and the Tournament Hub's series pages. */
+    var explore = [], partner = [];
+    var competitions = [
+      { label: "MECS Regionals", href: "/mecs-regionals" },
+      { label: "Tournament Hub", href: "/hub" },
+      { label: "MECS Middle East", href: "/hub/mecs/middle-east" },
+      { label: "SPL", href: "/hub/spl" }
+    ];
     SITE.nav.forEach(function (n) {
-      if (!n.children) { if (n.page !== "competitions" && n.page !== "join-us") explore.push(n); }
-      else if (n.label === "Partner") n.children.forEach(function (c) { partner.push(c); });
-      else n.children.forEach(function (c) { competitions.push(c); });
+      if (n.label === "Partner") n.children.forEach(function (c) { partner.push(c); });
+      else if (n.children) n.children.forEach(function (c) { explore.push(c); });
+      else if (n.page === "home" || n.page === "who-we-are" || n.page === "contact") explore.push(n);
     });
-    competitions.push({ label: "SPL", href: "/spl" });
+    explore.splice(2, 0, { label: "Our Team", href: "/who-we-are#team" });
     partner.push({ label: "Join the Team", href: "/join-us" });
     var resources = (SITE.docs || []).filter(function (d) { return d.file; }).map(function (d) { return { label: d.short || d.title, href: d.file, newTab: true }; });
     function links(list) {
@@ -310,7 +343,7 @@
           '<h3 class="comp-name">' + esc(c.name) + "</h3>" +
           '<p class="comp-desc">' + esc(c.description) + "</p>" +
           '<dl class="comp-meta">' + rows.map(function (r) { return "<div><dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "</dl>" +
-          '<a class="btn btn-outline btn-sm" href="' + c.href + '">' + label + icon("arrow") +
+          '<a class="btn btn-outline btn-sm" href="' + c.href + '">' + (c.status === "completed" ? "See Results" : label) + icon("arrow") +
           '<span class="sr-only"> — ' + esc(c.name) + "</span></a></article>";
       }).join("");
     },
@@ -435,8 +468,32 @@
 
     highlights: function (el) {
       el.innerHTML = (SITE.highlights || []).map(function (h) {
-        return "<div><dt>" + esc(h.label) + "</dt><dd>" + esc(h.value) + "</dd></div>";
+        return "<div><dt>" + esc(h.label) + '</dt><dd data-stat="' + esc(h.stat || "") + '">' + esc(h.value) + "</dd></div>";
       }).join("");
+      /* Live numbers from the tournament data (falls back to the values above) */
+      hubStats().then(function (s) {
+        if (!s) return;
+        $all("[data-stat]", el).forEach(function (dd) {
+          var k = dd.getAttribute("data-stat");
+          if (k === "prize" && s.prize) dd.textContent = "$" + (Math.floor(s.prize / 50) * 50) + "+";
+          else if (k === "players" && s.players) dd.textContent = (s.players >= 20 ? Math.floor(s.players / 10) * 10 : s.players) + "+";
+          else if (k === "tournaments" && s.tournaments) dd.textContent = String(s.tournaments);
+        });
+      });
+    },
+
+    /* Latest champions from the Tournament Hub (hidden until the data loads) */
+    "hub-recent": function (el) {
+      hubStats().then(function (s) {
+        if (!s || !s.recent || !s.recent.length) return;
+        var names = (SITE.hub && SITE.hub.events) || {};
+        el.innerHTML = '<h3 class="recent-title">Latest champions</h3><ul class="recent-list">' + s.recent.map(function (r) {
+          var cfg = names[r.slug] || {};
+          var logo = /^\/api\/logo\?h=[a-f0-9]{16,64}$/.test(r.logo || "") ? '<img src="' + r.logo + '" alt="" width="36" height="36" loading="lazy">' : '<span class="recent-blank" aria-hidden="true">' + icon("trophy") + "</span>";
+          return '<li><a href="/hub/e/' + esc(r.slug) + '">' + logo + '<span><strong>' + esc(r.champion) + '</strong><span>' + esc(cfg.name || r.name) + "</span></span></a></li>";
+        }).join("") + "</ul>";
+        el.hidden = false;
+      });
     },
 
     regions: function (el) {
@@ -702,6 +759,22 @@
       });
     }
 
+    /* Topic-specific questions: <fieldset data-topic="…" hidden disabled> shows (and is
+       sent / validated) only while that topic is selected. */
+    $all("form[data-form]").forEach(function (form) {
+      var sel = form.querySelector("select[name=topic]");
+      var groups = $all("fieldset[data-topic]", form);
+      if (!sel || !groups.length) return;
+      function sync() {
+        groups.forEach(function (g) {
+          var on = g.getAttribute("data-topic") === sel.value;
+          g.hidden = !on; g.disabled = !on;
+        });
+      }
+      sel.addEventListener("change", sync);
+      sync();
+    });
+
     $all("form[data-form]").forEach(function (form) {
       var status = form.querySelector(".form-status");
       var button = form.querySelector('[type="submit"]');
@@ -718,6 +791,7 @@
       function groupsValid() {
         var ok = true;
         $all("[data-required-group]", form).forEach(function (g) {
+          if (g.closest("fieldset[data-topic][disabled]")) { g.classList.remove("is-invalid"); return; } /* question hidden for this topic */
           var any = $all("input[type=checkbox]", g).some(function (c) { return c.checked; });
           g.classList.toggle("is-invalid", !any);
           if (!any) ok = false;

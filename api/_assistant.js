@@ -199,9 +199,13 @@ function expandRegionals(cfg, weeksAhead, nowMs) {
     const sun = new Date(sat + DAY_MS).toISOString().slice(0, 10);
     let name = "Open weekend: event not decided yet (announced in Discord)";
     if (e.type !== "open") {
-      const k = e.type + ":" + e.region;
-      count[k] = (count[k] || 0) + 1;
-      name = "MECS " + e.region + (e.type === "showdown" ? " " + (e.format ? e.format + " " : "") + "Showdown " : " ") + roman(count[k]);
+      if (e.type === "showdown" && !e.format) {
+        name = "MECS " + e.region + " Showdown"; /* number depends on the format, not announced yet */
+      } else {
+        const k = e.type + ":" + e.region + ":" + (e.format || ""); /* 1v1 and 3v3 Showdowns are numbered separately */
+        count[k] = (count[k] || 0) + 1;
+        name = "MECS " + e.region + (e.type === "showdown" ? " " + e.format + " Showdown " : " ") + roman(count[k]);
+      }
     }
     return {
       name, region: e.region, type: e.type, format: e.format, champion: name + " Champion",
@@ -288,7 +292,7 @@ function systemPrompt(announcements, surface, schedule) {
     "- Fun questions about Mathatised Esports, MECS or Rocket League competition (who will win, are you excited, which team is best) get a short, playful answer that doesn't take sides or make predictions, then point back to something useful.",
     "- Greetings and thanks get a short, warm reply and an offer to help.",
     "- Formatting: plain text with **bold** and lines starting with '- ' for lists. No headings, no tables, no code blocks.",
-    "- Links: at most two per answer, written exactly as [short text](url), for example [MECS Regionals](/mecs-regionals) or [rulebook](/assets/docs/mathatised-esports-rules-and-regulations.pdf). Use only these website pages: /, /who-we-are, /competitions, /mecs, /mecs-regionals, /mecs-regionals#bracket, /mecs-regionals#eligibility, /mecs-regionals#schedule, /mecs-middle-east, /spl, /team, /join-us, /host-your-event, /sponsor, /contact, /assets/docs/mathatised-esports-rules-and-regulations.pdf, /assets/docs/mecs-regionals-format.pdf, /assets/docs/mecs-format-and-competition-structure.pdf; or the social links listed in the knowledge; or a link that is written in an announcement (for example a live bracket, stream or registration link), copied character for character. When someone asks for the bracket, live bracket or results of a tournament, give the bracket link from the latest announcement for that tournament if there is one; /mecs-regionals#bracket only explains the format, it is NOT a live bracket, so never offer it as one. Never invent a page or link, never write a bare URL, never put a link inside bold.",
+    "- Links: at most two per answer, written exactly as [short text](url), for example [MECS Regionals](/mecs-regionals) or [rulebook](/assets/docs/mathatised-esports-rules-and-regulations.pdf). Use only these website pages: /, /who-we-are, /mecs-regionals, /mecs-regionals#bracket, /mecs-regionals#eligibility, /mecs-regionals#schedule, /hub (the Tournament Hub: live brackets, results, teams and players of every tournament) and its pages listed in the knowledge (e.g. /hub/mecs-regionals, /hub/mecs/middle-east, /hub/spl, /hub/teams, /hub/players), /team, /join-us, /host-your-event, /sponsor, /contact, /assets/docs/mathatised-esports-rules-and-regulations.pdf, /assets/docs/mecs-regionals-format.pdf, /assets/docs/mecs-format-and-competition-structure.pdf; or the social links listed in the knowledge; or a link that is written in an announcement (for example a live bracket, stream or registration link), copied character for character. When someone asks for the bracket, live bracket or results of a tournament, give the bracket link from the latest announcement for that tournament if there is one; /mecs-regionals#bracket only explains the format, it is NOT a live bracket, so never offer it as one. Never invent a page or link, never write a bare URL, never put a link inside bold.",
     "- For rule questions, explain what happens in plain words, mention the rule number (for example 'Rule 4.7'), and add briefly that the admins always have the final say.",
     "",
     "Matches, teams, results and schedules (follow these strictly, even when it means saying you don't know):",
@@ -375,6 +379,7 @@ const OFF_TOPIC = "Haha, that one's outside my lane! 😅 I'm all about Mathatis
    - only links to real pages and our own socials survive (others become plain text)
    - a cut-off answer ends cleanly at its last full line, with no broken bold or links
 --------------------------------------------------------------------------- */
+/* Retired pages (/competitions, /mecs, /mecs-middle-east, /spl) still redirect, so old answers keep working */
 const SITE_PAGES = ["/", "/who-we-are", "/competitions", "/mecs", "/mecs-regionals", "/mecs-middle-east", "/spl", "/team",
   "/join-us", "/host-your-event", "/sponsor", "/contact",
   "/assets/docs/mathatised-esports-rules-and-regulations.pdf", "/assets/docs/mecs-format-and-competition-structure.pdf", "/assets/docs/mecs-regionals-format.pdf"];
@@ -399,7 +404,7 @@ function linkAllowed(url) {
   }
   const clean = pathPart.split("?")[0];
   const page = clean.split("#")[0].replace(/\.html$/, "").replace(/(.)\/$/, "$1") || "/";
-  return SITE_PAGES.indexOf(page) > -1 ? clean : null;
+  return SITE_PAGES.indexOf(page) > -1 || /^\/hub(\/[a-z0-9-]+){0,3}$/.test(page) ? clean : null;
 }
 
 /* Links the staff posted in announcements (e.g. a live bracket) may be passed on exactly as posted */

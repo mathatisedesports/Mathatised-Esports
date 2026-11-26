@@ -106,18 +106,27 @@ The same assistant answers `/ask` in the Discord server. Code: `api/discord.mjs`
 
 ---
 
+## Tournament Hub (`/hub`)
+
+The Liquipedia-style section: organizer page, series pages, tournament pages (overview, bracket/groups/ties, matches, teams), team pages and player pages. All of the data — tournaments, brackets, scores, teams, players, prizes, champions — is published automatically by the **Mathatised Tournament Platform** (the desktop tool, *Public Site* screen), within a few seconds of every change.
+
+- Page: `hub.html` serves every `/hub/...` address (`vercel.json` rewrite). Code: `assets/js/hub.js`, styles: `assets/css/hub.css`.
+- Data API (the tool writes, everyone reads): `api/site.js` (list of events), `api/event.js` (one event), `api/logo.js` (images), shared helpers in `api/_store.js`. Storage is an Upstash Redis database.
+- Vercel environment variables: `KV_REST_API_URL` and `KV_REST_API_TOKEN` (added automatically when the Upstash database is connected to this project) and `PUBLISH_KEY` (the same key as in the tool's *Public Site* screen).
+- In the tool, *Public Site → Site address* is `https://mathatised-esports.vercel.app`.
+- Grouping into series, official names, extra dates and player/team alternate IDs: `hub` in `assets/js/config.js`. New tournaments from the tool sort themselves into a series by name.
+- Old links (`/<tournament>`, `/<tournament>/teams/<team>`, from the old live-bracket site or the tool's *Copy link*) are sent to the right Hub page by `404.html` and `/hub/e/...`.
+
+---
+
 ## Pages
 
 | Page | File |
 |---|---|
 | Home | `index.html` |
-| Who We Are | `who-we-are.html` |
-| Competitions | `competitions.html` |
-| South Asia Premier League | `spl.html` |
-| MECS | `mecs.html` |
-| MECS Middle East | `mecs-middle-east.html` |
-| MECS Regionals (weekly; `/mecs-apac` redirects here) | `mecs-regionals.html` |
-| Team | `team.html` |
+| About (Who We Are + the team; `/team` redirects to `#team`) | `who-we-are.html` |
+| MECS (the series + MECS Regionals; `/mecs` and `/mecs-apac` redirect here) | `mecs-regionals.html` |
+| Tournament Hub (every `/hub/...` address; `/competitions`, `/mecs-middle-east` and `/spl` redirect into it) | `hub.html` |
 | Join Us | `join-us.html` |
 | Host Your Event | `host-your-event.html` |
 | Become a Sponsor | `sponsor.html` |

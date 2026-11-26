@@ -5,7 +5,20 @@
   "redirects": [
     { "source": "/mecs-apac", "destination": "/mecs-regionals", "permanent": true },
     { "source": "/mecs-apac.html", "destination": "/mecs-regionals", "permanent": true },
+    { "source": "/competitions", "destination": "/hub", "permanent": true },
+    { "source": "/competitions.html", "destination": "/hub", "permanent": true },
+    { "source": "/mecs", "destination": "/mecs-regionals", "permanent": true },
+    { "source": "/mecs.html", "destination": "/mecs-regionals", "permanent": true },
+    { "source": "/mecs-middle-east", "destination": "/hub/mecs/middle-east", "permanent": true },
+    { "source": "/mecs-middle-east.html", "destination": "/hub/mecs/middle-east", "permanent": true },
+    { "source": "/spl", "destination": "/hub/spl", "permanent": true },
+    { "source": "/team", "destination": "/who-we-are#team", "permanent": true },
+    { "source": "/team.html", "destination": "/who-we-are#team", "permanent": true },
+    { "source": "/spl.html", "destination": "/hub/spl", "permanent": true },
     { "source": "/assets/docs/mecs-rules-and-regulations.pdf", "destination": "/assets/docs/mathatised-esports-rules-and-regulations.pdf", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/hub/:path*", "destination": "/hub" }
   ],
   "functions": {
     "api/chat.js": { "includeFiles": "api/knowledge/**", "maxDuration": 30 },
