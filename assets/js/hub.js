@@ -103,11 +103,16 @@
   }
 
   function seriesFor(text) {
-    var t = String(text || "").toLowerCase();
+    var t = String(text || "").toLowerCase().trim();
     var list = HUB.series || [];
     for (var i = 0; i < list.length; i++) {
       var words = list[i].match || [];
-      for (var j = 0; j < words.length; j++) if (t.indexOf(String(words[j]).toLowerCase()) > -1) return list[i].key;
+      for (var j = 0; j < words.length; j++) {
+        var w = String(words[j]);
+        /* "/…/" is a pattern, e.g. /^mecs (apac|eu|middle east) [ivx]+$/ */
+        if (w.length > 2 && w.charAt(0) === "/" && w.charAt(w.length - 1) === "/") { if (new RegExp(w.slice(1, -1), "i").test(t)) return list[i].key; }
+        else if (t.indexOf(w.toLowerCase()) > -1) return list[i].key;
+      }
     }
     return "other";
   }
@@ -169,6 +174,29 @@
 
     var teamAlias = aliasMap(HUB.teams), playerAlias = aliasMap(HUB.players);
     var usedPaths = {};
+    model.visibility = index.visibility || { enabled: false, minTournaments: 1 };
+    model.playerKeyOf = {};
+
+    /* Who is who across tournaments. The tool sends each player/team's permanent profile
+       (profileId + current name); older data without one falls back to matching names
+       (plus the alternate names in config.js). Returns the page address (key) and, for a
+       profile, the name to show. */
+    var profileKeys = { team: {}, player: {} }, usedKeys = { team: {}, player: {} };
+    function identity(kind, profileId, profileName, eventName) {
+      if (profileId) {
+        if (profileKeys[kind][profileId]) return { key: profileKeys[kind][profileId], name: profileName || eventName, fixed: true };
+        var base = slugify(profileName || eventName), k = base, n = 2;
+        while (usedKeys[kind][k]) k = base + "-" + n++;
+        usedKeys[kind][k] = true;
+        profileKeys[kind][profileId] = k;
+        return { key: k, name: profileName || eventName, fixed: true };
+      }
+      var al = (kind === "team" ? teamAlias : playerAlias)[slugify(eventName)];
+      var key = al ? al.key : slugify(eventName);
+      usedKeys[kind][key] = true;
+      return { key: key, name: al ? al.name : eventName, fixed: !!al };
+    }
+    function addNames(x, list) { (list || []).forEach(function (n) { if (n) x.names[n] = true; }); }
 
     index.events.forEach(function (s) {
       var doc = state.docs[s.id];
@@ -179,7 +207,8 @@
         var other = { key: series, name: series === "other" ? "Other Tournaments" : series, about: "", page: "", events: [] };
         model.series.push(other); model.seriesMap[series] = other;
       }
-      var path = slugify(cfg.path || s.slug.replace(new RegExp("^" + series + "-"), ""));
+      /* short address: "mecs-regionals-eu-i" / "mecs-middle-east-i" -> "eu-i" / "middle-east-i" */
+      var path = slugify(cfg.path || s.slug.replace(new RegExp("^" + series + "-"), "").replace(/^mecs-(?=.)/, ""));
       while (usedPaths[series + "/" + path]) path += "-2";
       usedPaths[series + "/" + path] = true;
 
@@ -222,6 +251,11 @@
       var starters = function (t) { return (t.players || []).filter(function (p) { return !p.role || p.role === "starter"; }); };
       ev.solo = (doc.teams || []).length > 0 && (doc.teams || []).every(function (t) { return starters(t).length <= 1; });
       ev.soloKey = {};
+      /* format (1v1 / 2v2 / 3v3): the most common number of starting players */
+      var nStart = {};
+      (doc.teams || []).forEach(function (t) { var n = starters(t).length; if (n) nStart[n] = (nStart[n] || 0) + 1; });
+      var common = Object.keys(nStart).sort(function (a, b) { return nStart[b] - nStart[a]; })[0];
+      ev.format = ev.solo ? "1v1" : common ? common + "v" + common : "";
       function recordOf(t) {
         var rec = { w: 0, l: 0 };
         matches.forEach(function (m) {
@@ -234,13 +268,14 @@
       if (ev.solo) {
         (doc.teams || []).forEach(function (t) {
           var p = starters(t)[0] || (t.players || [])[0] || { displayName: t.name, photo: t.logo, country: t.country };
-          var pa = playerAlias[slugify(p.displayName)];
-          var pkey = pa ? pa.key : slugify(p.displayName);
+          var who = identity("player", p.profileId, p.profileName, p.displayName);
+          var pkey = who.key;
           ev.soloKey[t.id] = pkey;
-          var P = model.players[pkey] || (model.players[pkey] = { key: pkey, name: pa ? pa.name : p.displayName, names: {}, entries: [], photo: null, country: null, lastStart: "" });
+          var P = model.players[pkey] || (model.players[pkey] = { key: pkey, name: who.name, fixed: who.fixed, names: {}, entries: [], photo: null, country: null, lastStart: "" });
           P.names[p.displayName] = true;
+          addNames(P, p.aliases);
           P.entries.push({ ev: ev, teamKey: null, team: t, role: "starter", place: placeOf[t.id] || null, rec: recordOf(t) });
-          if ((ev.start || "") >= P.lastStart) { P.lastStart = ev.start || ""; if (!pa) P.name = p.displayName; }
+          if ((ev.start || "") >= P.lastStart) { P.lastStart = ev.start || ""; if (!P.fixed) P.name = p.displayName; }
           var photo = safeImg(p.photo) ? p.photo : safeImg(t.logo) ? t.logo : null;
           if (photo && !P.photo) P.photo = photo;
           if (p.country) P.country = p.country;
@@ -249,10 +284,13 @@
       }
 
       (doc.teams || []).forEach(function (t) {
-        var a = teamAlias[slugify(t.name)];
-        var key = a ? a.key : (t.slug || slugify(t.name));
-        var T = model.teams[key] || (model.teams[key] = { key: key, name: a ? a.name : t.name, names: {}, entries: [], logo: null, lastStart: "" });
+        var tw = identity("team", t.profileId, t.profileName, t.name);
+        var key = tw.key;
+        var T = model.teams[key] || (model.teams[key] = { key: key, name: tw.name, fixed: tw.fixed, names: {}, formerNames: [], entries: [], logo: null, lastStart: "" });
         T.names[t.name] = true;
+        addNames(T, t.aliases);
+        addNames(T, t.formerNames);
+        if (t.formerNames && t.formerNames.length) T.formerNames = t.formerNames;
         var rec = { w: 0, l: 0 };
         matches.forEach(function (m) {
           if (!m.decided || !m.winner || m.winner === "draw") return;
@@ -262,16 +300,18 @@
         });
         var entry = { ev: ev, team: t, place: placeOf[t.id] || null, rec: rec, players: t.players || [] };
         T.entries.push(entry);
-        if ((ev.start || "") >= T.lastStart) { T.lastStart = ev.start || ""; if (safeImg(t.logo)) T.logo = t.logo; if (!a) T.name = t.name; T.latest = entry; }
+        if ((ev.start || "") >= T.lastStart) { T.lastStart = ev.start || ""; if (safeImg(t.logo)) T.logo = t.logo; if (!T.fixed) T.name = t.name; T.latest = entry; }
         else if (!T.logo && safeImg(t.logo)) T.logo = t.logo;
 
         (t.players || []).forEach(function (p) {
-          var pa = playerAlias[slugify(p.displayName)];
-          var pkey = pa ? pa.key : slugify(p.displayName);
-          var P = model.players[pkey] || (model.players[pkey] = { key: pkey, name: pa ? pa.name : p.displayName, names: {}, entries: [], photo: null, country: null, lastStart: "" });
+          var who = identity("player", p.profileId, p.profileName, p.displayName);
+          var pkey = who.key;
+          var P = model.players[pkey] || (model.players[pkey] = { key: pkey, name: who.name, fixed: who.fixed, names: {}, entries: [], photo: null, country: null, lastStart: "" });
           P.names[p.displayName] = true;
-          P.entries.push({ ev: ev, teamKey: key, team: t, role: p.role, place: placeOf[t.id] || null });
-          if ((ev.start || "") >= P.lastStart) { P.lastStart = ev.start || ""; if (!pa) P.name = p.displayName; }
+          addNames(P, p.aliases);
+          P.entries.push({ ev: ev, teamKey: key, team: t, role: p.role, dnp: !!p.dnp, place: placeOf[t.id] || null });
+          model.playerKeyOf[p.id] = pkey;
+          if ((ev.start || "") >= P.lastStart) { P.lastStart = ev.start || ""; if (!P.fixed) P.name = p.displayName; }
           /* most recent team, even if their latest event was a 1v1 */
           if ((ev.start || "") >= (P.lastTeamStart || "")) { P.lastTeamStart = ev.start || ""; P.latestTeam = { key: key, team: t }; }
           if (safeImg(p.photo) && (!P.photo || (ev.start || "") >= P.lastStart)) P.photo = p.photo;
@@ -297,6 +337,7 @@
       var ev = {
         id: "archive-" + path, slug: a.slug || path, series: series, path: path, url: BASE + "/" + series + "/" + path,
         name: a.name, about: a.about || "", watch: a.watch || "", docs: a.docs || [], archive: true, formatText: a.format || "",
+        format: (/\b(\d)v\1\b/i.exec(a.format || "") || [""])[0].toLowerCase(),
         summary: {}, phase: "past", start: a.start || null, end: a.end || null, region: a.region || "", game: a.game || "Rocket League",
         logo: a.logo || null, prize: a.prize || "", teamCount: a.teams || "", matches: [], liveCount: 0,
         doc: { event: { about: "", description: "" }, stages: [], teams: [], labels: {}, timesIn: "" }
@@ -332,6 +373,269 @@
     return model;
   }
 
+  /* ------------------------------------------------------------ rankings
+     Points from finished tournaments only (config: SITE.hub.rankings).
+     Teams: the team's placement points. Players: starters get the team's
+     points, substitutes a share (none if marked "did not play" in the tool),
+     coaches/managers none. 1v1 results count for players only. */
+  var RK = HUB.rankings || {};
+  function rangeTable(obj) { /* { "5-6": 25, "17+": 2 } -> [[5, 25], [17, 2]] */
+    return Object.keys(obj || {}).map(function (k) { return [parseInt(k, 10), Number(obj[k])]; })
+      .filter(function (r) { return r[0] > 0 && !isNaN(r[1]); }).sort(function (a, b) { return a[0] - b[0]; });
+  }
+  var PTS = rangeTable(RK.points || { "1": 100, "2": 70, "3": 50, "4": 40, "5-6": 25, "7-8": 15, "9-12": 10, "13-16": 5, "17+": 2 });
+  var BIG = rangeTable(RK.bigEvents || { "9-16": 1.5, "17+": 2 });
+  var SUB = RK.substitute != null ? Number(RK.substitute) : 0.5;
+  var BOARDS = (RK.boards && RK.boards.length ? RK.boards : [{ key: "overall", name: "Overall", about: "Every Mathatised tournament." }]);
+  var WINDOWS = (RK.windows && RK.windows.length ? RK.windows : [0]).map(Number);
+  var DEF_MONTHS = Number(RK.months) || 0;
+  if (WINDOWS.indexOf(DEF_MONTHS) < 0) WINDOWS.unshift(DEF_MONTHS);
+
+  function lookup(table, n, dflt) { var v = dflt; table.forEach(function (r) { if (n >= r[0]) v = r[1]; }); return v; }
+  function placePoints(from) { return lookup(PTS, from, 0); }
+  function sizeFactor(ev) { return lookup(BIG, Number(ev.teamCount) || 0, 1); }
+  function fmtPts(n) { var r = Math.round(n * 10) / 10; return r % 1 ? r.toFixed(1) : String(r); }
+  function evDate(ev) { return String(ev.end || ev.start || ""); }
+  function shareOf(e, kind) {
+    if (kind === "teams" || !e.teamKey) return 1;           /* a team, or a 1v1 entrant */
+    if (!e.role || e.role === "starter") return 1;
+    if (e.role === "substitute") return e.dnp ? 0 : SUB;
+    return 0;                                                /* coach, manager */
+  }
+  function boardOf(key) { return BOARDS.filter(function (b) { return b.key === key; })[0] || null; }
+  function inBoard(ev, b) {
+    return (!b.series || !b.series.length || b.series.indexOf(ev.series) > -1) && (!b.format || ev.format === b.format);
+  }
+  function windowCut(months) {
+    if (!months) return "";
+    var d = new Date(); d.setMonth(d.getMonth() - months);
+    return d.toISOString().slice(0, 10);
+  }
+  function boardEvents(model, b, months) {
+    var cut = windowCut(months);
+    return model.events.filter(function (ev) { return ev.phase === "past" && inBoard(ev, b) && (!cut || (evDate(ev) && evDate(ev) >= cut)); });
+  }
+  function cmpRows(a, b) {
+    return Math.round(b.pts * 10) - Math.round(a.pts * 10) || b.titles - a.titles || (a.best || 999) - (b.best || 999) || b.last.localeCompare(a.last);
+  }
+  function computeRanking(model, kind, events) {
+    var inSet = {}; events.forEach(function (e) { inSet[e.id] = true; });
+    var src = kind === "teams" ? model.teams : model.players, rows = [];
+    Object.keys(src).forEach(function (k) {
+      var x = src[k], r = { x: x, key: x.key, name: x.name, pts: 0, events: 0, titles: 0, best: 0, placeSum: 0, placed: 0, last: "", results: [] };
+      x.entries.forEach(function (e) {
+        if (!inSet[e.ev.id] || (kind === "teams" && e.ev.solo)) return;
+        var share = shareOf(e, kind);
+        if (!share) return;
+        var pts = e.place ? placePoints(e.place.from) * sizeFactor(e.ev) * share : 0;
+        r.pts += pts; r.events++;
+        if (e.place) {
+          if (e.place.final && e.place.from === 1) r.titles++;
+          if (!r.best || e.place.from < r.best) r.best = e.place.from;
+          r.placeSum += e.place.from; r.placed++;
+        }
+        if (pts > 0 && evDate(e.ev) > r.last) r.last = evDate(e.ev);
+        r.results.push({ ev: e.ev, place: e.place, pts: pts, share: share, role: e.role });
+      });
+      if (!r.events) return;
+      r.avg = r.placed ? r.placeSum / r.placed : 999;
+      r.results.sort(function (a, b) { return evDate(b.ev).localeCompare(evDate(a.ev)); });
+      rows.push(r);
+    });
+    rows.sort(function (a, b) { return cmpRows(a, b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
+    rows.forEach(function (r, i) { var p = rows[i - 1]; r.rank = p && !cmpRows(p, r) ? p.rank : i + 1; });
+    return rows;
+  }
+  /* Rank before the most recent tournament in the table, for the up/down arrows. */
+  function previousRanks(model, kind, events) {
+    if (events.length < 3) return null;
+    var latest = events.slice().sort(function (a, b) { return evDate(b).localeCompare(evDate(a)); })[0];
+    var map = {};
+    computeRanking(model, kind, events.filter(function (e) { return e !== latest; })).forEach(function (r) { map[r.key] = r.rank; });
+    return { map: map, ev: latest };
+  }
+  /* All-time overall row for a player/team page */
+  function overallRow(model, kind, key) {
+    model._rank = model._rank || {};
+    if (!model._rank[kind]) {
+      var map = {}, rows = computeRanking(model, kind, boardEvents(model, BOARDS[0], DEF_MONTHS));
+      rows.forEach(function (r) { map[r.key] = r; });
+      model._rank[kind] = { map: map, total: rows.length };
+    }
+    return model._rank[kind].map[key] ? { row: model._rank[kind].map[key], total: model._rank[kind].total } : null;
+  }
+
+  function rankHref(board, kind, months) {
+    return BASE + "/rankings/" + board + "/" + kind + (months !== DEF_MONTHS ? "?months=" + months : "");
+  }
+  function monthsParam() {
+    var m = /[?&]months=(\d+)/.exec(location.search);
+    var n = m ? Number(m[1]) : DEF_MONTHS;
+    return WINDOWS.indexOf(n) > -1 ? n : DEF_MONTHS;
+  }
+  function windowLabel(m) { return m ? "Last " + m + " months" : "All time"; }
+  function seg(label, items, active) {
+    return '<div class="hub-seg" role="group" aria-label="' + esc(label) + '">' + items.map(function (it) {
+      var on = it[0] === active;
+      return '<a href="' + it[2] + '"' + (on ? ' aria-current="true" class="is-active"' : "") + ">" + esc(it[1]) + "</a>";
+    }).join("") + "</div>";
+  }
+  function rankTabs(active, months) {
+    var tabs = BOARDS.map(function (b) { return [b.key, b.name, rankHref(b.key, "players", months)]; });
+    tabs.push(["awards", "Monthly awards", BASE + "/rankings/awards"]);
+    return '<div class="hub-tabbar"><div class="container"><nav class="hub-tabs" aria-label="Rankings"><ul>' + tabs.map(function (t) {
+      var on = t[0] === active;
+      return '<li><a href="' + t[2] + '"' + (on ? ' aria-current="page" class="is-active"' : "") + ">" + esc(t[1]) + "</a></li>";
+    }).join("") + "</ul></nav></div></div>";
+  }
+  function whoLink(model, kind, r, cls) {
+    var x = r.x, isTeam = kind === "teams";
+    var inner = logo(isTeam ? x.logo : x.photo, x.name, "hub-logo--sm" + (isTeam ? "" : " hub-avatar")) + '<span class="hub-team-name">' + esc(x.name) + "</span>";
+    return isPublic(model, x) ? '<a class="hub-team ' + (cls || "") + '" href="' + BASE + "/" + kind + "/" + esc(x.key) + '">' + inner + "</a>" : '<span class="hub-team ' + (cls || "") + '">' + inner + "</span>";
+  }
+  function formChip(res) {
+    var p = res.place, from = p ? p.from : 0;
+    var label = !p ? "–" : p.to > p.from ? p.from + "–" + p.to : ordinal(p.from);
+    var tip = res.ev.name + " · " + (p ? rankLabel(p.from, p.to) : "no placement") + " · " + fmtPts(res.pts) + " pts" + (res.share < 1 ? " (substitute)" : "");
+    return '<a class="hub-form' + (p && p.final && from <= 3 ? " hub-form--" + from : "") + (res.share < 1 ? " hub-form--sub" : "") + '" href="' + res.ev.url + '" title="' + esc(tip) + '">' + esc(label) + "</a>";
+  }
+  function moveCell(prev, r) {
+    if (!prev) return "";
+    var was = prev.map[r.key];
+    if (was == null) return r.results[0] && r.results[0].ev === prev.ev ? '<span class="hub-mv hub-mv--new">New</span>' : "";
+    var d = was - r.rank;
+    if (!d) return '<span class="hub-mv" aria-label="No change">–</span>';
+    return '<span class="hub-mv hub-mv--' + (d > 0 ? "up" : "down") + '" aria-label="' + (d > 0 ? "Up " : "Down ") + Math.abs(d) + '">' + (d > 0 ? "▲" : "▼") + Math.abs(d) + "</span>";
+  }
+  function rankTable(model, kind, rows, prev, opts) {
+    opts = opts || {};
+    if (!rows.length) return "";
+    var isTeam = kind === "teams";
+    return '<div class="hub-table-wrap"><table class="hub-table hub-table--rank"><thead><tr><th scope="col" class="num">#</th>' + (prev ? '<th scope="col" class="hub-col-opt"><span class="sr-only">Change</span></th>' : "") +
+      '<th scope="col">' + (isTeam ? "Team" : "Player") + '</th><th scope="col" class="num">Points</th><th scope="col" class="num hub-col-opt">Events</th><th scope="col" class="num">Titles</th><th scope="col" class="hub-col-opt">Best</th><th scope="col" class="hub-col-form">Recent results</th></tr></thead><tbody>' +
+      rows.slice(0, opts.limit || rows.length).map(function (r) {
+        var sub = !isTeam && r.x.latestTeam ? '<span class="hub-rank-sub">' + esc(r.x.latestTeam.team.name) + "</span>" : "";
+        return '<tr class="' + (r.rank <= 3 ? "hub-rank-top hub-rank-top--" + r.rank : "") + '"><td class="num hub-rank-n">' + r.rank + "</td>" + (prev ? '<td class="hub-col-opt">' + moveCell(prev, r) + "</td>" : "") +
+          '<th scope="row">' + whoLink(model, kind, r) + sub + '</th><td class="num hub-rank-pts">' + fmtPts(r.pts) + '</td><td class="num hub-col-opt">' + r.events + '</td><td class="num">' + (r.titles ? icon("trophy") + " " + r.titles : '<span class="hub-muted">0</span>') +
+          '</td><td class="hub-col-opt">' + (r.best ? esc(ordinal(r.best)) : "—") + '</td><td class="hub-col-form">' + r.results.slice(0, 5).map(formChip).join("") + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+  function rulesBox() {
+    var spans = PTS.map(function (r, i) {
+      var next = PTS[i + 1], label = next ? (next[0] - 1 > r[0] ? ordinal(r[0]) + "–" + ordinal(next[0] - 1) : ordinal(r[0])) : ordinal(r[0]) + " and below";
+      return "<li><span>" + esc(label) + "</span><b>" + fmtPts(r[1]) + "</b></li>";
+    }).join("");
+    var big = BIG.map(function (r, i) { var next = BIG[i + 1]; return (next ? r[0] + "–" + (next[0] - 1) : r[0] + "+") + " teams: ×" + fmtPts(r[1]); }).join(" · ");
+    return '<section class="hub-section hub-rules" aria-labelledby="hub-rules"><h2 id="hub-rules">How the points work</h2><div class="hub-rules-grid">' +
+      '<div><h3>Points for each place</h3><ul class="hub-pts">' + spans + "</ul></div>" +
+      "<div><h3>The rules</h3><ul class=\"hub-rule-list\">" +
+      "<li>Only finished tournaments count. Results come straight from the tournament tool.</li>" +
+      (big ? "<li>Bigger tournaments are worth more. " + esc(big) + ". Up to " + (BIG[0][0] - 1) + " teams: normal points.</li>" : "") +
+      "<li>Every starting player gets their team's points. Substitutes get " + (SUB === 0.5 ? "half" : Math.round(SUB * 100) + "%") + ", or nothing if marked as \"did not play\".</li>" +
+      "<li>1v1 results count for players only.</li>" +
+      "<li>Equal points: more titles first, then the better best finish, then whoever scored more recently.</li>" +
+      "</ul></div></div></section>";
+  }
+
+  function pageRankings(model, b, kind, months) {
+    var soloOnly = b.format === "1v1";
+    if (soloOnly) kind = "players";
+    setTitle(b.name + " rankings", "Mathatised Esports " + b.name + " rankings for " + kind + ": points from every finished tournament.");
+    var events = boardEvents(model, b, months);
+    var rows = computeRanking(model, kind, events);
+    var prev = previousRanks(model, kind, events);
+    var pending = model.events.filter(function (e) { return e.phase !== "past" && inBoard(e, b); });
+    var html = subnav("rankings") + head({ crumbs: [{ label: "Rankings", href: BASE + "/rankings" }, { label: b.name }], eyebrow: "Rankings", title: b.name + " rankings", lead: esc(b.about || "") }) + rankTabs(b.key, months);
+    html += '<div class="container hub-body"><div class="hub-filters hub-rank-controls">' +
+      (soloOnly ? "" : seg("Players or teams", [["players", "Players", rankHref(b.key, "players", months)], ["teams", "Teams", rankHref(b.key, "teams", months)]], kind)) +
+      (WINDOWS.length > 1 ? seg("Time window", WINDOWS.map(function (m) { return [m, windowLabel(m), rankHref(b.key, kind, m)]; }), months) : "") +
+      '<span class="hub-muted hub-small">' + esc(plural(events.length, "tournament")) + (months ? " in the last " + months + " months" : "") + "</span></div>";
+    if (pending.length) html += '<p class="hub-note">' + icon("clock") + "<span>" + pending.map(function (e) { return '<a href="' + e.url + '">' + esc(e.name) + "</a>"; }).join(", ") +
+      (pending.length === 1 ? " is" : " are") + (pending.some(function (e) { return e.phase === "live"; }) ? " being played now" : " coming up") + ". Points are added as soon as " + (pending.length === 1 ? "it finishes" : "each one finishes") + ".</span></p>";
+    html += rows.length ? rankTable(model, kind, rows, prev) : '<p class="hub-empty">No finished tournaments here yet' + (months ? " in this time window" : "") + ".</p>";
+    if (prev && rows.length) html += '<p class="hub-muted hub-small hub-rank-foot">Arrows show the change since before ' + esc(prev.ev.name) + ". Hover over a result to see its points.</p>";
+    html += rulesBox() + "</div>";
+    return html;
+  }
+
+  /* Monthly cycle awards: each month's Regionals + Showdown */
+  function pageAwards(model) {
+    setTitle("Monthly awards", "Mathatised Esports monthly awards: player and team of the month, most consistent and breakout player.");
+    var A = RK.awards || {}, from = A.from || "", min = Number(A.consistentMin) || 2;
+    var aw = { key: "awards", series: A.series || [] };
+    var byMonth = {};
+    model.events.forEach(function (ev) {
+      var k = String(ev.start || "").slice(0, 7);
+      if (k && k >= from && inBoard(ev, aw)) (byMonth[k] = byMonth[k] || []).push(ev);
+    });
+    /* each player's first month at any Mathatised tournament (for Breakout) */
+    var firstMonth = {};
+    Object.keys(model.players).forEach(function (k) {
+      model.players[k].entries.forEach(function (e) {
+        var m = String(e.ev.start || "").slice(0, 7);
+        if (m && shareOf(e, "players") && (!firstMonth[k] || m < firstMonth[k])) firstMonth[k] = m;
+      });
+    });
+    var nowKey = new Date().toISOString().slice(0, 7);
+    var FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    function names(model, kind, list) { return list.map(function (r) { return whoLink(model, kind, r, "hub-award-who"); }).join(""); }
+    function card(title, kind, list, why) {
+      return '<article class="hub-award"><p class="hub-award-title">' + icon("trophy") + " " + esc(title) + "</p>" +
+        (list.length ? names(model, kind, list) + '<p class="hub-muted hub-small">' + esc(why(list[0])) + "</p>" : '<p class="hub-muted hub-small">Not awarded this month.</p>') + "</article>";
+    }
+    function top(rows, cmp) {
+      if (!rows.length) return [];
+      rows = rows.slice().sort(cmp);
+      return rows.filter(function (r) { return !cmp(r, rows[0]); });
+    }
+    var consistent = function (a, b) { return a.avg - b.avg || b.events - a.events || Math.round(b.pts * 10) - Math.round(a.pts * 10); };
+    var keys = Object.keys(byMonth).sort().reverse();
+    var html = subnav("rankings") + head({ crumbs: [{ label: "Rankings", href: BASE + "/rankings" }, { label: "Monthly awards" }], eyebrow: "Rankings", title: "Monthly awards",
+      lead: "Every month is one MECS cycle: the Middle East, APAC and EU Regionals, then the Showdown. These awards go to the standout players and teams of each cycle." }) + rankTabs("awards", DEF_MONTHS);
+    html += '<div class="container hub-body">';
+    if (!keys.length) html += '<p class="hub-empty">The first monthly awards appear after the first cycle is played.</p>';
+    keys.forEach(function (k) {
+      var evs = byMonth[k].slice().sort(function (a, b) { return String(a.start || "").localeCompare(String(b.start || "")); });
+      var done = evs.filter(function (e) { return e.phase === "past"; });
+      var final = k < nowKey && done.length === evs.length;
+      var players = computeRanking(model, "players", done), teams = computeRanking(model, "teams", done);
+      var pom = players.filter(function (r) { return r.rank === 1; }), tom = teams.filter(function (r) { return r.rank === 1; });
+      var cP = top(players.filter(function (r) { return r.events >= min && r.placed >= min; }), consistent);
+      var cT = top(teams.filter(function (r) { return r.events >= min && r.placed >= min; }), consistent);
+      var fresh = players.filter(function (r) { return firstMonth[r.key] === k; });
+      var bo = fresh.filter(function (r) { return !cmpRows(r, fresh[0]); });
+      var y = +k.slice(0, 4), m = +k.slice(5, 7) - 1;
+      html += '<section class="hub-section hub-cycle" aria-labelledby="cyc-' + k + '"><div class="hub-cycle-head"><h2 id="cyc-' + k + '">' + FULL[m] + " " + y + " cycle</h2>" +
+        (final ? '<span class="hub-chip">Final</span>' : '<span class="hub-chip hub-chip--soon">In progress</span>') + "</div>" +
+        '<p class="hub-cycle-events">' + evs.map(function (e) {
+          return '<a href="' + e.url + '">' + esc(e.name) + "</a>" + (e.phase === "past" ? (e.champion ? ' <span class="hub-muted">· ' + icon("trophy") + " " + esc(e.champion.name) + "</span>" : "") : phaseChip(e.phase));
+        }).join("<br>") + "</p>" +
+        (final ? "" : '<p class="hub-muted hub-small">Standings so far. The awards are confirmed when the month\'s last tournament ends.</p>') +
+        (done.length ? '<div class="hub-awards">' +
+          card("Player of the Month", "players", pom, function (r) { return fmtPts(r.pts) + " points from " + plural(r.events, "tournament"); }) +
+          card("Team of the Month", "teams", tom, function (r) { return fmtPts(r.pts) + " points from " + plural(r.events, "tournament"); }) +
+          card("Most Consistent Player", "players", cP, function (r) { return "Average finish " + fmtPts(r.avg) + " across " + plural(r.events, "tournament"); }) +
+          card("Most Consistent Team", "teams", cT, function (r) { return "Average finish " + fmtPts(r.avg) + " across " + plural(r.events, "tournament"); }) +
+          card("Breakout Player", "players", bo, function (r) { return "First month at a Mathatised tournament · " + fmtPts(r.pts) + " points"; }) +
+          "</div>" : '<p class="hub-empty">No finished tournaments in this cycle yet.</p>') + "</section>";
+    });
+    html += '<p class="hub-muted hub-small">Player and Team of the Month: most ranking points in the month. Most Consistent: best average finish, at least ' + min + ' tournaments in the month. Breakout Player: most points among players in their first month at a Mathatised tournament.</p></div>';
+    return html;
+  }
+
+  /* Top 5 teaser for the Hub home page */
+  function rankTeaser(model) {
+    var b = BOARDS[0], events = boardEvents(model, b, DEF_MONTHS);
+    if (!events.length) return "";
+    function mini(kind, title) {
+      var rows = computeRanking(model, kind, events).slice(0, 5);
+      return '<div class="hub-rank-mini"><h3>' + esc(title) + '</h3><ol>' + rows.map(function (r) {
+        return '<li><span class="hub-rank-n">' + r.rank + "</span>" + whoLink(model, kind, r) + '<span class="hub-rank-pts">' + fmtPts(r.pts) + "</span></li>";
+      }).join("") + '</ol><a class="hub-more" href="' + rankHref(b.key, kind, DEF_MONTHS) + '">Full ' + esc(kind === "teams" ? "team" : "player") + " ranking " + icon("arrow") + "</a></div>";
+    }
+    return '<section class="hub-section" aria-labelledby="hub-rk"><h2 id="hub-rk">Rankings</h2><div class="hub-rank-minis">' + mini("players", "Top players") + mini("teams", "Top teams") + "</div></section>";
+  }
+
   /* ------------------------------------------------------------- routing */
   function parseRoute() {
     var p = location.pathname.replace(/\/+$/, "");
@@ -352,7 +656,7 @@
       var href = a.getAttribute("href");
       if (href && (href === BASE || href.indexOf(BASE + "/") === 0) && !a.target) {
         e.preventDefault();
-        if (href !== location.pathname) go(href);
+        if (href !== location.pathname + location.search) go(href);
         return;
       }
     }
@@ -380,7 +684,7 @@
   }
 
   function subnav(active) {
-    var items = [["", "Overview", BASE], ["tournaments", "Tournaments", BASE + "#all"], ["teams", "Teams", BASE + "/teams"], ["players", "Players", BASE + "/players"], [ORG_KEY, "Organizer", BASE + "/" + ORG_KEY]];
+    var items = [["", "Overview", BASE], ["tournaments", "Tournaments", BASE + "#all"], ["rankings", "Rankings", BASE + "/rankings"], ["teams", "Teams", BASE + "/teams"], ["players", "Players", BASE + "/players"], [ORG_KEY, "Organizer", BASE + "/" + ORG_KEY]];
     return '<nav class="hub-subnav" aria-label="Tournament Hub"><div class="container"><ul>' +
       items.map(function (it) {
         var on = it[0] === active;
@@ -477,6 +781,7 @@
         return '<a class="hub-card" href="' + BASE + "/" + esc(s.key) + '"><h3>' + esc(s.name) + "</h3><p>" + esc(s.short || s.about) + '</p><p class="hub-card-meta"><span>' + plural(s.events.length, "edition") + "</span>" +
           (last ? "<span>" + icon("trophy") + " Latest: " + esc(last.champion.name) + "</span>" : "") + "</p></a>";
       }).join("") + "</div></section>";
+    html += rankTeaser(model);
     html += '<section class="hub-section" id="all" aria-labelledby="hub-all"><h2 id="hub-all">All tournaments</h2>' + eventTable(model, model.events) + "</section>";
     html += "</div>";
     return html;
@@ -753,12 +1058,43 @@
   }
   var filterState = { t: "", s: "" };
 
+  /* A roster player's page address: their profile's, or (older data) their name's. */
+  function playerKey(model, p) {
+    if (model.playerKeyOf && model.playerKeyOf[p.id]) return model.playerKeyOf[p.id];
+    var pa = aliasMap(HUB.players)[slugify(p.displayName)];
+    return pa ? pa.key : slugify(p.displayName);
+  }
+
+  /* An old page address (a former name or alternate ID) → the profile it belongs to now. */
+  function byOldName(map, slug) {
+    var want = slugify(slug), keys = Object.keys(map);
+    if (map[want]) return map[want];
+    for (var i = 0; i < keys.length; i++) {
+      var x = map[keys[i]];
+      if (Object.keys(x.names).some(function (n) { return slugify(n) === want; })) return x;
+    }
+    return null;
+  }
+
+  /* Public Site → "Player & team pages": below the minimum, a page shows a short notice instead. */
+  function isPublic(model, x) {
+    var v = model.visibility || {};
+    return !v.enabled || x.entries.length >= (v.minTournaments || 1);
+  }
+  function hiddenPage(kind, x) {
+    setTitle(x.name);
+    return subnav(kind + "s") + head({
+      crumbs: [{ label: kind === "team" ? "Teams" : "Players", href: BASE + "/" + kind + "s" }, { label: x.name }],
+      eyebrow: kind === "team" ? "Team" : "Player", title: x.name,
+      lead: "This " + kind + "'s page isn't public yet. It appears once they've played more Mathatised tournaments."
+    }) + '<div class="container hub-body"><p><a class="hub-more" href="' + BASE + "/" + kind + 's">Back to ' + kind + "s " + icon("arrow") + "</a></p></div>";
+  }
+
   var ROLE = { starter: "Player", substitute: "Substitute", coach: "Coach", manager: "Manager" };
   function roster(model, players) {
     if (!players || !players.length) return '<p class="hub-muted hub-small">Roster not published.</p>';
     return '<ul class="hub-roster">' + players.map(function (p) {
-      var pa = aliasMap(HUB.players)[slugify(p.displayName)];
-      var key = pa ? pa.key : slugify(p.displayName);
+      var key = playerKey(model, p);
       return '<li><a href="' + BASE + "/players/" + esc(key) + '">' + logo(p.photo, p.displayName, "hub-logo--xs hub-avatar") + "<span>" + esc(p.displayName) + "</span></a>" +
         (p.role && p.role !== "starter" ? '<span class="hub-role">' + esc(ROLE[p.role] || p.role) + "</span>" : "") + "</li>";
     }).join("") + "</ul>";
@@ -791,29 +1127,59 @@
   function directory(model, kind) {
     var isTeams = kind === "teams";
     var list = Object.keys(isTeams ? model.teams : model.players).map(function (k) { return (isTeams ? model.teams : model.players)[k]; })
+      .filter(function (x) { return isPublic(model, x); })
       .sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
     setTitle(isTeams ? "Teams" : "Players", isTeams ? "Every team that has played a Mathatised Esports tournament." : "Every player who has played a Mathatised Esports tournament.");
     var html = subnav(kind) + head({ crumbs: [{ label: isTeams ? "Teams" : "Players" }], eyebrow: "Tournament Hub", title: isTeams ? "Teams" : "Players", lead: esc(plural(list.length, isTeams ? "team" : "player") + " across every Mathatised tournament.") });
-    html += '<div class="container hub-body"><label class="hub-search">' + icon("crosshair") + '<span class="sr-only">Search</span><input type="search" id="hub-search" placeholder="Search ' + (isTeams ? "teams" : "players") + '…" autocomplete="off"></label>' +
+    /* Filters: search, tournament, series, and sort order */
+    var evs = model.events.filter(function (e) { return list.some(function (x) { return x.entries.some(function (en) { return en.ev === e; }); }); });
+    var sers = model.series.filter(function (s) { return evs.some(function (e) { return e.series === s.key; }); });
+    html += '<div class="container hub-body"><div class="hub-filters hub-filters--dir" role="group" aria-label="Filter ' + kind + '">' +
+      '<label class="hub-search">' + icon("crosshair") + '<span class="sr-only">Search</span><input type="search" id="hub-search" placeholder="Search ' + (isTeams ? "teams" : "players") + '…" autocomplete="off"></label>' +
+      '<label>Tournament <select id="hub-f-event"><option value="">All tournaments</option>' + evs.map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.name) + "</option>"; }).join("") + "</select></label>" +
+      '<label>Series <select id="hub-f-series"><option value="">All series</option>' + sers.map(function (s) { return '<option value="' + esc(s.key) + '">' + esc(s.name) + "</option>"; }).join("") + "</select></label>" +
+      '<label>Sort <select id="hub-f-sort"><option value="name">A–Z</option><option value="events">Most tournaments</option><option value="titles">Most titles</option><option value="recent">Most recent</option></select></label>' +
+      '<span class="hub-muted hub-small" id="hub-dir-count"></span></div>' +
       '<ul class="hub-dir" id="hub-dir">' + list.map(function (x) {
         var titles = x.entries.filter(function (e) { return e.place && e.place.from === 1 && e.place.final && e.ev.phase === "past"; }).length;
         var sub = isTeams ? plural(x.entries.length, "tournament") : (x.latestTeam ? x.latestTeam.team.name : plural(x.entries.length, "tournament"));
-        return '<li data-name="' + esc(Object.keys(x.names).join(" ").toLowerCase()) + '"><a href="' + BASE + "/" + kind + "/" + esc(x.key) + '">' + logo(isTeams ? x.logo : x.photo, x.name, "hub-logo--sm" + (isTeams ? "" : " hub-avatar")) +
+        var last = x.entries.reduce(function (m, e) { return String(e.ev.start || "") > m ? String(e.ev.start || "") : m; }, "");
+        return '<li data-name="' + esc(Object.keys(x.names).join(" ").toLowerCase()) + '" data-sortname="' + esc(x.name.toLowerCase()) + '" data-events=" ' + esc(x.entries.map(function (e) { return e.ev.id; }).join(" ")) + ' " data-series=" ' +
+          esc(x.entries.map(function (e) { return e.ev.series; }).join(" ")) + ' " data-count="' + x.entries.length + '" data-titles="' + titles + '" data-last="' + esc(last) + '"><a href="' + BASE + "/" + kind + "/" + esc(x.key) + '">' + logo(isTeams ? x.logo : x.photo, x.name, "hub-logo--sm" + (isTeams ? "" : " hub-avatar")) +
           "<span><strong>" + esc(x.name) + '</strong><span class="hub-muted hub-small">' + esc(sub) + (titles ? " · " + icon("trophy") + " " + titles : "") + "</span></span></a></li>";
       }).join("") + '</ul><p class="hub-empty" id="hub-dir-none" hidden>Nothing matches that search.</p></div>';
     return html;
   }
+  var dirState = { q: "", ev: "", series: "", sort: "name" };
   function wireSearch() {
     var input = document.getElementById("hub-search");
     if (!input) return;
-    input.addEventListener("input", function () {
-      var q = input.value.trim().toLowerCase(), any = false;
-      Array.prototype.forEach.call(document.querySelectorAll("#hub-dir li"), function (li) {
-        var ok = !q || li.getAttribute("data-name").indexOf(q) > -1;
-        li.hidden = !ok; if (ok) any = true;
+    var fe = document.getElementById("hub-f-event"), fs = document.getElementById("hub-f-series"), so = document.getElementById("hub-f-sort");
+    var ul = document.getElementById("hub-dir");
+    function apply() {
+      dirState = { q: input.value.trim().toLowerCase(), ev: fe.value, series: fs.value, sort: so.value };
+      var items = Array.prototype.slice.call(ul.children), shown = 0;
+      items.forEach(function (li) {
+        var ok = (!dirState.q || li.getAttribute("data-name").indexOf(dirState.q) > -1) &&
+          (!dirState.ev || li.getAttribute("data-events").indexOf(" " + dirState.ev + " ") > -1) &&
+          (!dirState.series || li.getAttribute("data-series").indexOf(" " + dirState.series + " ") > -1);
+        li.hidden = !ok; if (ok) shown++;
       });
-      document.getElementById("hub-dir-none").hidden = any;
-    });
+      var num = function (li, k) { return Number(li.getAttribute(k)) || 0; };
+      items.sort(function (a, b) {
+        var byName = a.getAttribute("data-sortname").localeCompare(b.getAttribute("data-sortname"));
+        if (dirState.sort === "events") return num(b, "data-count") - num(a, "data-count") || byName;
+        if (dirState.sort === "titles") return num(b, "data-titles") - num(a, "data-titles") || num(b, "data-count") - num(a, "data-count") || byName;
+        if (dirState.sort === "recent") return b.getAttribute("data-last").localeCompare(a.getAttribute("data-last")) || byName;
+        return byName;
+      }).forEach(function (li) { ul.appendChild(li); });
+      document.getElementById("hub-dir-none").hidden = shown > 0;
+      document.getElementById("hub-dir-count").textContent = shown + " shown";
+    }
+    input.value = dirState.q; fe.value = dirState.ev; fs.value = dirState.series; so.value = dirState.sort;
+    [fe, fs, so].forEach(function (el) { el.addEventListener("change", apply); });
+    input.addEventListener("input", apply);
+    apply();
   }
 
   /* Other names a team/player has used (ignoring upper/lower case differences) */
@@ -837,9 +1203,14 @@
     var titles = T.entries.filter(function (e) { return e.place && e.place.final && e.place.from === 1 && e.ev.phase === "past"; });
     var w = 0, l = 0, best = null;
     T.entries.forEach(function (e) { w += e.rec.w; l += e.rec.l; if (e.place && e.place.final && (!best || e.place.from < best.place.from)) best = e; });
-    var names = otherNames(T);
+    var former = (T.formerNames || []).filter(function (n) { return n.toLowerCase() !== T.name.toLowerCase(); });
+    var names = otherNames(T).filter(function (n) { return former.indexOf(n) < 0; });
     var latest = T.latest || T.entries[0];
+    var rk = overallRow(model, "teams", T.key), ptsOf = {};
+    if (rk) rk.row.results.forEach(function (x) { ptsOf[x.ev.id] = x.pts; });
     var box = infobox(T.name, logo(T.logo, T.name, "hub-logo--xl"), [
+      ["Ranking", rk ? '<a href="' + rankHref(BOARDS[0].key, "teams", DEF_MONTHS) + '">#' + rk.row.rank + " " + esc(BOARDS[0].name) + "</a> · " + fmtPts(rk.row.pts) + " pts" : ""],
+      ["Formerly", esc(former.join(", "))],
       ["Also known as", esc(names.join(", "))],
       ["Tournaments", esc(T.entries.length)],
       ["Titles", titles.length ? esc(titles.length) : ""],
@@ -858,12 +1229,11 @@
       lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "" });
     html += '<div class="container hub-body hub-split"><div class="hub-main">' +
       (latest ? '<section class="hub-section"><h2>Roster</h2><p class="hub-muted hub-small">At ' + esc(latest.ev.name) + "</p>" + roster(model, latest.players) + "</section>" : "") +
-      '<section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Place</th><th scope="col" class="num">W–L</th><th scope="col">Roster</th></tr></thead><tbody>' +
+      '<section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Place</th><th scope="col" class="num">Pts</th><th scope="col" class="num">W–L</th><th scope="col">Roster</th></tr></thead><tbody>' +
       T.entries.map(function (e) {
-        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + placeCell(e) + '</td><td class="num">' + (e.ev.archive ? "—" : e.rec.w + "–" + e.rec.l) + "</td><td>" +
+        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + placeCell(e) + '</td><td class="num">' + (ptsOf[e.ev.id] != null ? fmtPts(ptsOf[e.ev.id]) : '<span class="hub-muted">—</span>') + '</td><td class="num">' + (e.ev.archive ? "—" : e.rec.w + "–" + e.rec.l) + "</td><td>" +
           e.players.filter(function (p) { return p.role === "starter" || p.role === "substitute"; }).map(function (p) {
-            var pa = aliasMap(HUB.players)[slugify(p.displayName)];
-            return '<a href="' + BASE + "/players/" + esc(pa ? pa.key : slugify(p.displayName)) + '">' + esc(p.displayName) + "</a>";
+            return '<a href="' + BASE + "/players/" + esc(playerKey(model, p)) + '">' + esc(p.displayName) + "</a>";
           }).join(", ") + "</td></tr>";
       }).join("") + "</tbody></table></div></section>" +
       (matches.length ? '<section class="hub-section"><h2>Recent matches</h2><div class="hub-mlist">' + matches.slice(0, 12).map(function (x) { return matchRow(model, x.ev, x.m); }).join("") + "</div></section>" : "") +
@@ -878,7 +1248,10 @@
     var cur = P.latestTeam;
     var teams = {};
     P.entries.forEach(function (e) { if (e.teamKey) teams[e.teamKey] = e.team.name; });
+    var rk = overallRow(model, "players", P.key), ptsOf = {};
+    if (rk) rk.row.results.forEach(function (x) { ptsOf[x.ev.id] = x.pts; });
     var box = infobox(P.name, logo(P.photo, P.name, "hub-logo--xl hub-avatar"), [
+      ["Ranking", rk ? '<a href="' + rankHref(BOARDS[0].key, "players", DEF_MONTHS) + '">#' + rk.row.rank + " " + esc(BOARDS[0].name) + "</a> · " + fmtPts(rk.row.pts) + " pts" : ""],
       ["Alternate IDs", esc(names.join(", "))],
       ["Country", esc(P.country || "")],
       ["Latest team", cur ? '<a href="' + BASE + "/teams/" + esc(cur.key) + '">' + esc(cur.team.name) + "</a>" : ""],
@@ -888,9 +1261,9 @@
     ]);
     var html = subnav("players") + head({ crumbs: [{ label: "Players", href: BASE + "/players" }, { label: P.name }], media: logo(P.photo, P.name, "hub-logo--lg hub-avatar"), eyebrow: "Player", title: P.name,
       lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "" });
-    html += '<div class="container hub-body hub-split"><div class="hub-main"><section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Team</th><th scope="col">Role</th><th scope="col">Place</th></tr></thead><tbody>' +
+    html += '<div class="container hub-body hub-split"><div class="hub-main"><section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Team</th><th scope="col">Role</th><th scope="col">Place</th><th scope="col" class="num">Pts</th></tr></thead><tbody>' +
       P.entries.map(function (e) {
-        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + (e.teamKey ? teamLink(model, e.team, e.ev) : '<span class="hub-muted">—</span>') + "</td><td>" + esc(ROLE[e.role] || e.role || "") + "</td><td>" + placeCell(e) + "</td></tr>";
+        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + (e.teamKey ? teamLink(model, e.team, e.ev) : '<span class="hub-muted">—</span>') + "</td><td>" + esc(ROLE[e.role] || e.role || "") + (e.dnp ? ' <span class="hub-muted">(did not play)</span>' : "") + "</td><td>" + placeCell(e) + '</td><td class="num">' + (ptsOf[e.ev.id] != null ? fmtPts(ptsOf[e.ev.id]) : '<span class="hub-muted">—</span>') + "</td></tr>";
       }).join("") + "</tbody></table></div></section></div>" + box + "</div>";
     return html;
   }
@@ -934,6 +1307,19 @@
     return subnav("") + head({ eyebrow: "Tournament Hub", title: "We couldn't find that " + what, lead: 'It may have been renamed or not published yet. <a href="' + BASE + '">Back to the Tournament Hub</a>.' });
   }
 
+  /* The site menu has both "Tournament Hub" and "Rankings"; mark the one this page belongs to. */
+  function syncNav() {
+    var onRk = location.pathname.indexOf(BASE + "/rankings") === 0;
+    Array.prototype.forEach.call(document.querySelectorAll(".main-nav a, #mobile-menu a"), function (a) {
+      var h = a.getAttribute("href");
+      if (h !== BASE && h !== BASE + "/rankings") return;
+      var on = h === BASE ? !onRk : onRk;
+      if (a.classList.contains("nav-link")) a.classList.toggle("is-active", on);
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
+
+  var lastPath = "";
   function render(navigated) {
     var model = state.model;
     if (state.status === "loading") return;
@@ -945,6 +1331,7 @@
       return;
     }
     var b = parseRoute(), html = "", after = null;
+    if (navigated) dirState = { q: "", ev: "", series: "", sort: "name" };
 
     /* Links from the old live-bracket site: /hub/e/<event>/... */
     if (b[0] === "e" && !b[1]) return go(BASE, true);
@@ -961,15 +1348,23 @@
 
     if (!b.length) html = pageHome(model);
     else if (b[0] === ORG_KEY) html = pageOrganizer(model);
-    else if (b[0] === "teams") {
+    else if (b[0] === "rankings") {
+      if (b[1] === "awards" && !b[2]) html = pageAwards(model);
+      else {
+        var rb = boardOf(b[1] || BOARDS[0].key);
+        html = rb && (!b[2] || b[2] === "players" || b[2] === "teams") && !b[3] ? pageRankings(model, rb, b[2] === "teams" ? "teams" : "players", monthsParam()) : notFound("ranking");
+      }
+    } else if (b[0] === "teams") {
       if (!b[1]) { html = directory(model, "teams"); after = wireSearch; }
-      else html = model.teams[b[1]] ? pageTeam(model, model.teams[b[1]]) : notFound("team");
+      else if (!model.teams[b[1]] && byOldName(model.teams, b[1])) return go(BASE + "/teams/" + byOldName(model.teams, b[1]).key, true);
+      else html = !model.teams[b[1]] ? notFound("team") : isPublic(model, model.teams[b[1]]) ? pageTeam(model, model.teams[b[1]]) : hiddenPage("team", model.teams[b[1]]);
     } else if (b[0] === "players") {
       if (!b[1]) { html = directory(model, "players"); after = wireSearch; }
       else {
         var pa = aliasMap(HUB.players)[b[1]];
         var P = model.players[b[1]] || (pa && model.players[pa.key]);
-        html = P ? pagePlayer(model, P) : notFound("player");
+        if (!P) { var oldP = byOldName(model.players, b[1]); if (oldP) return go(BASE + "/players/" + oldP.key, true); }
+        html = !P ? notFound("player") : isPublic(model, P) ? pagePlayer(model, P) : hiddenPage("player", P);
       }
     } else if (b.length === 1 && model.bySlug[b[0]] && !model.seriesMap[b[0]]) {
       return go(model.bySlug[b[0]].url, true);
@@ -987,8 +1382,12 @@
       }
     }
     root.innerHTML = html;
+    syncNav();
     if (after) after();
-    if (navigated) { window.scrollTo(0, 0); filterState = { t: "", s: "" }; }
+    /* switching tabs or filters inside the rankings keeps the scroll position */
+    var stay = navigated && lastPath.indexOf(BASE + "/rankings") === 0 && location.pathname.indexOf(BASE + "/rankings") === 0;
+    lastPath = location.pathname;
+    if (navigated) { if (!stay) window.scrollTo(0, 0); filterState = { t: "", s: "" }; }
     if (openMatchId && dialog && dialog.open) openMatch(openMatchId);
   }
 

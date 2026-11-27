@@ -164,14 +164,15 @@ window.SITE = {
               official name to show. Optional: about, watch (a VOD/stream link),
               start / end ("YYYY-MM-DD", only used when the tool has no dates).
               Events not listed here still appear, named as in the tool.
-     players: alternate IDs. "MainName": ["OtherName", "OldName"] joins a
-              player's history across names.
-     teams:   the same for teams that renamed: "Main Team": ["Old Name"].
+     players / teams: no longer needed. Since tool v1.11.0, alternate IDs,
+              merges and team rebrands are managed in the tool (Profiles) and
+              sent with the data. These lists only help older data without
+              profiles: "MainName": ["OtherName", "OldName"].
   --------------------------------------------------------------------------- */
   hub: {
     series: [
       /* short: the one line shown on the Hub's series cards; about: the series page intro */
-      { key: "mecs-regionals", name: "MECS Regionals", match: ["regionals"], page: "/mecs-regionals",
+      { key: "mecs-regionals", name: "MECS Regionals", match: ["regionals", "/^mecs (apac|eu|europe|middle east|me) [ivxlc]+\\b/"], page: "/mecs-regionals",
         short: "Weekend 2v2 tournaments in the Middle East, APAC and EU.",
         about: "Eight-team 2v2 tournaments across the Middle East, APAC and EU, played over a single weekend in a double-elimination bracket." },
       { key: "mecs-showdown", name: "MECS Middle East Showdown", match: ["showdown"], page: "/mecs-regionals#schedule",
@@ -189,6 +190,7 @@ window.SITE = {
       "mecs-regionals-apac-i": { series: "mecs-regionals", path: "apac-i", name: "MECS APAC I" },
       "mecs-regionals-eu-i": { series: "mecs-regionals", path: "eu-i", name: "MECS EU I" },
       "mecs-1v1-showdown": { series: "mecs-showdown", path: "1v1-showdown-i", name: "MECS Middle East 1v1 Showdown I" },
+      "mecs-3v3-showdown": { series: "mecs-showdown", path: "3v3-showdown-i", name: "MECS Middle East 3v3 Showdown I" },
       "mathatised-esports-championship-series": { series: "mecs", path: "middle-east", name: "MECS Middle East", start: "2026-10-10", end: "2026-11-01",
         about: "The first edition of the Mathatised Esports Championship Series, on Middle East servers over four weekends. 24 teams (Platinum rank or above) played eight round-robin groups of three; group winners went straight to the Championship Bracket, runners-up played a two-legged qualification round (ten matches per tie, decided on match wins, then total goals), and the final 12 teams played a double-elimination bracket with a Grand Final bracket reset. Nothing won the title on 1 November.",
         docs: [["Format (PDF)", "/assets/docs/mecs-format-and-competition-structure.pdf"]] },
@@ -208,6 +210,42 @@ window.SITE = {
     },
     teams: {
       /* "Team Turkiye": ["Turkiye"], */
+    },
+
+    /* -------------------------------------------------------------------------
+       RANKINGS  (/hub/rankings)
+       Worked out automatically from the finished tournaments in the tool.
+       Fix a name or result in the tool and the rankings follow.
+
+       months:     the time window people see first. 0 = all time; 12 = only
+                   tournaments from the last 12 months, and so on.
+       windows:    the time-window buttons visitors can switch between.
+       points:     points for each finishing place ("5-6" = 5th to 6th place,
+                   "17+" = 17th place and below).
+       bigEvents:  bigger tournaments are worth more. "9-16": 1.5 means a
+                   tournament with 9 to 16 teams gives 1.5 times the points.
+       substitute: share of the team's points a substitute gets (0.5 = half).
+                   A substitute marked "Did not play" in the tool gets nothing.
+       boards:     the ranking tables. `series` = which Hub series count
+                   (see `series` above); `format` = only 1v1, 2v2 or 3v3.
+                   Leave both out to count every tournament.
+       awards:     monthly cycle awards, from the month in `from`, counting
+                   the series listed. `consistentMin` = how many tournaments
+                   in the month someone needs for "Most consistent".
+    ------------------------------------------------------------------------- */
+    rankings: {
+      months: 0,
+      windows: [0, 12, 6, 3],
+      points: { "1": 100, "2": 70, "3": 50, "4": 40, "5-6": 25, "7-8": 15, "9-12": 10, "13-16": 5, "17+": 2 },
+      bigEvents: { "9-16": 1.5, "17+": 2 },
+      substitute: 0.5,
+      boards: [
+        { key: "overall", name: "Overall", about: "Every Mathatised tournament in every format: 1v1, 2v2 and 3v3." },
+        { key: "regionals", name: "MECS Regionals", series: ["mecs-regionals"], about: "The weekend 2v2 MECS Regionals, with the Middle East, APAC and EU together." },
+        { key: "1v1-showdown", name: "1v1 Showdown", series: ["mecs-showdown"], format: "1v1", about: "The MECS Middle East 1v1 Showdown." },
+        { key: "3v3-showdown", name: "3v3 Showdown", series: ["mecs-showdown"], format: "3v3", about: "The MECS Middle East 3v3 Showdown." }
+      ],
+      awards: { from: "2026-11", series: ["mecs-regionals", "mecs-showdown"], consistentMin: 2 }
     }
   },
 
@@ -221,6 +259,7 @@ window.SITE = {
     { page: "home",        label: "Home",        href: "/" },
     { page: "mecs-regionals", label: "MECS",     href: "/mecs-regionals" },
     { page: "hub",         label: "Tournament Hub", href: "/hub" },
+    { page: "rankings",    label: "Rankings",    href: "/hub/rankings" },
     { page: "who-we-are",  label: "About",       href: "/who-we-are" },
     { page: "join-us",     label: "Join Us",     href: "/join-us" },
     {

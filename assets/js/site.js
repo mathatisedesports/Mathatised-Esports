@@ -284,6 +284,7 @@
     var competitions = [
       { label: "MECS Regionals", href: "/mecs-regionals" },
       { label: "Tournament Hub", href: "/hub" },
+      { label: "Rankings", href: "/hub/rankings" },
       { label: "MECS Middle East", href: "/hub/mecs/middle-east" },
       { label: "SPL", href: "/hub/spl" }
     ];

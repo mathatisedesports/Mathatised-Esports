@@ -973,6 +973,12 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 }
 
 /* 13. RESPONSIVE ----------------------------------------------------------- */
+/* Smaller laptops: a little less space between menu items so the full menu fits. */
+@media (max-width: 1320px) {
+  .main-nav > ul { gap: 2px; }
+  .nav-link { padding: 8px 8px; }
+  .nav-link::after { left: 8px; right: 8px; }
+}
 @media (max-width: 1200px) {
   .main-nav, .header-cta { display: none; }
   .nav-toggle { display: inline-grid; }

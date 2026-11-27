@@ -36,6 +36,7 @@ format.md and rules.md. Last updated: 1 November 2026.
 - Home: /
 - MECS (the series and the MECS Regionals: format, eligibility, MMR checker, schedule, rules): /mecs-regionals
 - Tournament Hub (every tournament's bracket, results, teams, players and champions): /hub
+- Rankings (player and team rankings, plus monthly awards, in the Tournament Hub): /hub/rankings
 - MECS Middle East (past championship, in the Tournament Hub): /hub/mecs/middle-east
 - South Asia Premier League (SPL, past, in the Tournament Hub): /hub/spl
 - About (who we are, our principles and our team): /who-we-are (the team is at /who-we-are#team)
@@ -70,6 +71,7 @@ format.md and rules.md. Last updated: 1 November 2026.
 - Rules: the Mathatised Esports Rules & Regulations (one rulebook for SPL, MECS and MECS Regionals; Section 2.9 covers the Regionals) apply to every MECS Regional. The MECS Regionals format document is at /assets/docs/mecs-regionals-format.pdf.
 - Page: /mecs-regionals (the bracket FORMAT, i.e. rounds and series lengths, at /mecs-regionals#bracket; this is not a live bracket: live brackets are linked in the Discord announcements, eligibility and an MMR checker at /mecs-regionals#eligibility, schedule at /mecs-regionals#schedule).
 - Tournament Hub: /hub on the website has every Mathatised tournament with live brackets, all match scores, teams, rosters, players and champions, updated automatically from the tournament tool. Series pages: /hub/mecs-regionals, /hub/mecs-showdown, /hub/mecs, /hub/spl. Teams: /hub/teams, players: /hub/players. When someone asks for a bracket, results, a team or a player, point them to the Tournament Hub (or the exact tournament page if you know it, e.g. /hub/mecs-regionals/eu-i).
+- Rankings: /hub/rankings ranks players and teams by points from every finished Mathatised tournament, updated automatically. Tables: Overall (all formats), MECS Regionals (all regions together), 1v1 Showdown and 3v3 Showdown; visitors can show all time or the last 12, 6 or 3 months. Points per place: 1st 100, 2nd 70, 3rd 50, 4th 40, 5th–6th 25, 7th–8th 15, 9th–12th 10, 13th–16th 5, 17th and below 2. Tournaments with 9–16 teams give 1.5× points and 17+ teams 2×. Starting players get their team's points; substitutes get half, or none if they didn't play a game. 1v1 results count for players only. Equal points: more titles, then better best finish, then the more recent result. Monthly awards (/hub/rankings/awards), one set per monthly MECS cycle (the Middle East, APAC and EU Regionals plus the Showdown): Player of the Month, Team of the Month, Most Consistent Player and Team, and Breakout Player.
 
 ## PAST: MECS Championship (four-week format) — history only, not open for entry
 ### MECS Middle East (the original MECS championship)

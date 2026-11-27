@@ -114,7 +114,9 @@ The Liquipedia-style section: organizer page, series pages, tournament pages (ov
 - Data API (the tool writes, everyone reads): `api/site.js` (list of events), `api/event.js` (one event), `api/logo.js` (images), shared helpers in `api/_store.js`. Storage is an Upstash Redis database.
 - Vercel environment variables: `KV_REST_API_URL` and `KV_REST_API_TOKEN` (added automatically when the Upstash database is connected to this project) and `PUBLISH_KEY` (the same key as in the tool's *Public Site* screen).
 - In the tool, *Public Site → Site address* is `https://mathatised-esports.vercel.app`.
-- Grouping into series, official names, extra dates and player/team alternate IDs: `hub` in `assets/js/config.js`. New tournaments from the tool sort themselves into a series by name.
+- Grouping into series, official names and extra dates: `hub` in `assets/js/config.js`. New tournaments from the tool sort themselves into a series by name.
+- Who is who across tournaments comes from the tool's **Profiles** (tool v1.11.0+): every player/team carries `profileId`, `profileName` and other names, so merges, alternate IDs and team rebrands made in the tool show up here automatically, and old addresses (former names) forward to the current page.
+- The **Player & team pages** rule (tool: Public Site page) arrives as `visibility` in `/api/site`: below the minimum number of tournaments, a page shows a short "not public yet" notice and is left out of the Teams/Players lists.
 - Old links (`/<tournament>`, `/<tournament>/teams/<team>`, from the old live-bracket site or the tool's *Copy link*) are sent to the right Hub page by `404.html` and `/hub/e/...`.
 
 ---
