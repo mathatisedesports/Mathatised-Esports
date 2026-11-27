@@ -229,9 +229,11 @@ window.SITE = {
        boards:     the ranking tables. `series` = which Hub series count
                    (see `series` above); `format` = only 1v1, 2v2 or 3v3.
                    Leave both out to count every tournament.
-       awards:     monthly cycle awards, from the month in `from`, counting
-                   the series listed. `consistentMin` = how many tournaments
-                   in the month someone needs for "Most consistent".
+       awards:     monthly cycle awards (planned for later). show: false keeps
+                   them hidden; change it to true to switch them on. They
+                   start from the month in `from` and count the series
+                   listed. `consistentMin` = how many tournaments in the
+                   month someone needs for "Most consistent".
     ------------------------------------------------------------------------- */
     rankings: {
       months: 0,
@@ -245,7 +247,7 @@ window.SITE = {
         { key: "1v1-showdown", name: "1v1 Showdown", series: ["mecs-showdown"], format: "1v1", about: "The MECS Middle East 1v1 Showdown." },
         { key: "3v3-showdown", name: "3v3 Showdown", series: ["mecs-showdown"], format: "3v3", about: "The MECS Middle East 3v3 Showdown." }
       ],
-      awards: { from: "2026-11", series: ["mecs-regionals", "mecs-showdown"], consistentMin: 2 }
+      awards: { show: false, from: "2026-11", series: ["mecs-regionals", "mecs-showdown"], consistentMin: 2 }
     }
   },
 

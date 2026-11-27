@@ -389,6 +389,7 @@
   var BOARDS = (RK.boards && RK.boards.length ? RK.boards : [{ key: "overall", name: "Overall", about: "Every Mathatised tournament." }]);
   var WINDOWS = (RK.windows && RK.windows.length ? RK.windows : [0]).map(Number);
   var DEF_MONTHS = Number(RK.months) || 0;
+  var AWARDS_ON = !!(RK.awards && RK.awards.show);
   if (WINDOWS.indexOf(DEF_MONTHS) < 0) WINDOWS.unshift(DEF_MONTHS);
 
   function lookup(table, n, dflt) { var v = dflt; table.forEach(function (r) { if (n >= r[0]) v = r[1]; }); return v; }
@@ -482,7 +483,7 @@
   }
   function rankTabs(active, months) {
     var tabs = BOARDS.map(function (b) { return [b.key, b.name, rankHref(b.key, "players", months)]; });
-    tabs.push(["awards", "Monthly awards", BASE + "/rankings/awards"]);
+    if (AWARDS_ON) tabs.push(["awards", "Monthly awards", BASE + "/rankings/awards"]);
     return '<div class="hub-tabbar"><div class="container"><nav class="hub-tabs" aria-label="Rankings"><ul>' + tabs.map(function (t) {
       var on = t[0] === active;
       return '<li><a href="' + t[2] + '"' + (on ? ' aria-current="page" class="is-active"' : "") + ">" + esc(t[1]) + "</a></li>";
@@ -1349,8 +1350,10 @@
     if (!b.length) html = pageHome(model);
     else if (b[0] === ORG_KEY) html = pageOrganizer(model);
     else if (b[0] === "rankings") {
-      if (b[1] === "awards" && !b[2]) html = pageAwards(model);
-      else {
+      if (b[1] === "awards" && !b[2]) {
+        if (!AWARDS_ON) return go(BASE + "/rankings", true); /* awards switched off in config.js */
+        html = pageAwards(model);
+      } else {
         var rb = boardOf(b[1] || BOARDS[0].key);
         html = rb && (!b[2] || b[2] === "players" || b[2] === "teams") && !b[3] ? pageRankings(model, rb, b[2] === "teams" ? "teams" : "players", monthsParam()) : notFound("ranking");
       }
