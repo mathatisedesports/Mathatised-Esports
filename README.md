@@ -96,9 +96,9 @@ Every page has an "Ask us" button that opens a chat assistant.
 
 The same assistant answers `/ask` in the Discord server. Code: `api/discord.mjs` (endpoint) and `api/_discord.js` (logic); the shared answering code is `api/_assistant.js`.
 
-- Vercel environment variables: `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN` (plus `GEMINI_API_KEY`).
+- Vercel environment variables: `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN` (plus `GEMINI_API_KEY`). Optional: `SETUP_KEY` (a long random password, at least 16 characters) to unlock the setup page.
 - Discord Developer Portal: **Bot → Message Content Intent** must be on; **Interactions Endpoint URL** is `https://mathatised-esports.vercel.app/api/discord`.
-- After any change to the command, open `https://mathatised-esports.vercel.app/api/discord?setup` once. It registers `/ask` and checks every connection (keys, channels, permissions).
+- After any change to the command, open `https://mathatised-esports.vercel.app/api/discord?setup=<SETUP_KEY>` once. It registers `/ask` and checks every connection (keys, channels, permissions). Without a matching `SETUP_KEY` the page is locked, so nobody else can run it.
 - Choose where `/ask` can be used in Discord: **Server Settings → Integrations → the bot → Commands**.
 - `package.json` only exists to install `@vercel/functions` for the bot. There is still no build step.
 
@@ -145,7 +145,7 @@ The Liquipedia-style section: organizer page, series pages, tournament pages (ov
 ├── api/
 │   ├── _assistant.js      shared assistant brain (knowledge, announcements, Gemini)
 │   ├── chat.js            website chat endpoint
-│   ├── discord.mjs        Discord /ask endpoint (+ ?setup)
+│   ├── discord.mjs        Discord /ask endpoint (+ ?setup=<SETUP_KEY>)
 │   ├── _discord.js        Discord bot logic
 │   └── knowledge/         site.md, format.md, rules.md, discord.json (announcement channels)
 └── assets/

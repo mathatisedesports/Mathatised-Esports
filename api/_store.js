@@ -46,6 +46,19 @@ function authorized(req) {
   return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(key));
 }
 
+/**
+ * Public GETs accept only the listed query values. Anything else (e.g. ?x=<random>)
+ * is refused, so nobody can skip the edge cache and hammer the storage.
+ */
+function onlyParams(req, allowed) {
+  const q = new URL(req.url || '/', 'http://x').searchParams;
+  const seen = new Set();
+  for (const k of q.keys()) {
+    if (!allowed.includes(k) || seen.has(k)) throw new HttpError(400, 'unexpected_query');
+    seen.add(k);
+  }
+}
+
 /** Wraps a handler: JSON errors, and only the listed methods. */
 function handler(methods, fn) {
   return async (req, res) => {
@@ -60,4 +73,4 @@ function handler(methods, fn) {
   };
 }
 
-module.exports = { redis, pipeline, authorized, handler, HttpError };
+module.exports = { redis, pipeline, authorized, handler, onlyParams, HttpError };

@@ -2,13 +2,14 @@
 // POST /api/site  -> the tournament tool publishes the list (needs the publish key)
 //                    { ping: true } only checks the key and the storage.
 
-const { redis, authorized, handler, HttpError } = require('./_store');
+const { redis, authorized, handler, onlyParams, HttpError } = require('./_store');
 
 const KEY = 'site:index';
 const MAX_BYTES = 1_000_000;
 
 module.exports = handler(['GET', 'POST'], async (req, res) => {
   if (req.method === 'GET') {
+    onlyParams(req, []);
     const doc = await redis('GET', KEY);
     if (!doc) {
       res.setHeader('Cache-Control', 'public, s-maxage=5');

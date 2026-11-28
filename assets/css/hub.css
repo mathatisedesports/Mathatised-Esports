@@ -347,8 +347,26 @@
 .hub-award .hub-award-who { display: flex; margin-bottom: 6px; color: var(--heading); font-weight: 800; text-decoration: none; }
 .hub-award a.hub-award-who:hover .hub-team-name { text-decoration: underline; }
 .hub-award p.hub-small { margin: 4px 0 0; }
+.hub-rules-grid--one { grid-template-columns: 1fr; }
+.hub-prov { display: inline-block; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; font-size: .66rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); vertical-align: 2px; }
+.hub-table--rate .hub-mv { font-size: .82rem; }
+.hub-table .hub-mv { font-size: .74rem; }
+.hub-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.hub-chart { margin: 0; padding: 12px 14px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); max-width: 560px; }
+.hub-chart figcaption { margin: 0 0 4px; font-size: .78rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.hub-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.hub-chart-grid { stroke: var(--border); stroke-width: 1; }
+.hub-chart-base { stroke: var(--border-strong); stroke-dasharray: 4 4; }
+.hub-chart-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.hub-chart-label { fill: var(--heading); font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hub-chart-line { fill: none; stroke: var(--gold-display); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hub-chart-dot { fill: var(--gold-display); stroke: var(--surface); stroke-width: 2; }
+.hub-chart-hit { fill: transparent; }
+.hub-chart-pt:hover .hub-chart-dot { r: 6; }
 @media (max-width: 760px) {
   .hub-rules-grid { grid-template-columns: 1fr; }
+  .hub-chart-tick { font-size: 13px; }
+  .hub-chart-label { font-size: 14px; }
   .hub-table--rank .hub-col-opt, .hub-table--rank .hub-col-form { display: none; }
   .hub-table--rank th[scope="row"] { min-width: 0; }
   .hub-table--rank th, .hub-table--rank td { padding: 10px 8px; }

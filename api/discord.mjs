@@ -1,7 +1,8 @@
 /* =============================================================================
    Mathatised Esports assistant: Discord endpoint (/api/discord)
    - POST: Discord sends /ask here (set as "Interactions Endpoint URL").
-   - GET ?setup: registers /ask with Discord and checks the connection.
+   - GET ?setup=<SETUP_KEY>: registers /ask with Discord and checks the
+     connection. Only works when SETUP_KEY is set in Vercel and matches.
    The logic is in api/_discord.js.
 ============================================================================= */
 import core from "./_discord.js";
@@ -30,8 +31,17 @@ export async function POST(request) {
 
 export async function GET(request) {
   const url = new URL(request.url);
-  const text = url.searchParams.has("setup")
-    ? await core.setup()
-    : "Mathatised Esports Discord bot endpoint.\nOpen this address with ?setup at the end to register the /ask command.";
-  return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  let text = "Mathatised Esports Discord bot endpoint.";
+  let status = 200;
+  if (url.searchParams.has("setup")) {
+    /* Setup changes the bot's commands and posts in the staff log, so it needs
+       the secret SETUP_KEY (Vercel > Settings > Environment Variables). */
+    if (!core.setupKeyMatches(url.searchParams.get("setup"))) {
+      status = 403;
+      text = "Setup is locked. Add a long random SETUP_KEY in Vercel, redeploy, then open /api/discord?setup=<your key>.";
+    } else {
+      text = await core.setup();
+    }
+  }
+  return new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
 }

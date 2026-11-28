@@ -73,10 +73,13 @@ function hexToBytes(hex) {
   return out;
 }
 
-async function verifySignature(rawBody, signatureHex, timestamp, publicKeyHex) {
+async function verifySignature(rawBody, signatureHex, timestamp, publicKeyHex, now) {
   const sig = hexToBytes(signatureHex || "");
   const pub = hexToBytes(String(publicKeyHex || "").trim());
   if (sig.length !== 64 || pub.length !== 32 || !timestamp) return false;
+  /* Reject old (replayed) requests: Discord's timestamp must be within 5 minutes. */
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs((now != null ? now : Date.now()) - ts * 1000) > 5 * 60 * 1000) return false;
   const data = new TextEncoder().encode(timestamp + rawBody);
   try {
     const subtle = globalThis.crypto && globalThis.crypto.subtle;
@@ -209,7 +212,17 @@ async function handleAsk(i, opts) {
 /* ---------------------------------------------------------------------------
    Staff commands (Discord only shows them to members with "Timeout Members")
 --------------------------------------------------------------------------- */
+/* Discord only *shows* staff commands to staff, and a server admin can change
+   that, so check the member's permissions here too. */
+function isStaff(i) {
+  try {
+    const perms = BigInt((i.member && i.member.permissions) || "0");
+    return (perms & (1n << 40n)) !== 0n || (perms & 8n) !== 0n; /* Timeout Members, or Administrator */
+  } catch (e) { return false; }
+}
+
 async function handleStaff(i, opts) {
+  if (!isStaff(i)) return privateMessage("This command is for staff only.");
   const token = process.env.DISCORD_BOT_TOKEN;
   if (!mod.logChannelId()) return privateMessage("The bot-log channel isn't set up yet (api/knowledge/discord.json).");
   const staffId = (i.member && i.member.user && i.member.user.id) || "staff";
@@ -269,7 +282,7 @@ async function handleInteraction(opts) {
 
 /* ---------------------------------------------------------------------------
    One-time setup: registers the commands and checks everything is connected
-   (open https://<site>/api/discord?setup in a browser)
+   (open https://<site>/api/discord?setup=<SETUP_KEY> in a browser)
 --------------------------------------------------------------------------- */
 let lastSetup = 0;
 async function setup() {
@@ -332,4 +345,12 @@ async function setup() {
   return lines.join("\n");
 }
 
-module.exports = { handleInteraction, setup, verifySignature, buildReply, toDiscordMarkdown, COMMANDS };
+/* The setup page is locked behind SETUP_KEY (no key set = setup disabled). */
+function setupKeyMatches(given) {
+  const want = String(process.env.SETUP_KEY || "");
+  const got = String(given || "");
+  if (want.length < 16 || got.length !== want.length) return false;
+  return require("crypto").timingSafeEqual(Buffer.from(got), Buffer.from(want));
+}
+
+module.exports = { handleInteraction, setup, setupKeyMatches, isStaff, verifySignature, buildReply, toDiscordMarkdown, COMMANDS };

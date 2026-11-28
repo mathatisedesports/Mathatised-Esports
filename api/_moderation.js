@@ -56,6 +56,9 @@ function headers(token) {
 
 function parseRecord(msg) {
   if (!msg || !msg.author || !msg.author.bot) return null;
+  /* Only trust records written by our own bot (its user id is the application id). */
+  const ownId = process.env.DISCORD_APPLICATION_ID;
+  if (ownId && msg.author.id !== ownId) return null;
   const footer = msg.embeds && msg.embeds[0] && msg.embeds[0].footer && msg.embeds[0].footer.text;
   const m = String(footer || "").match(/MX1\|(strike|block|unblock)\|(\d+)\|(\d+)\|(\d+)\|(\w+)/);
   return m ? { type: m[1], user: m[2], at: Number(m[3]), until: Number(m[4]), by: m[5] } : null;

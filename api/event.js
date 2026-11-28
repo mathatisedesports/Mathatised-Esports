@@ -3,7 +3,7 @@
 // POST /api/event { id, doc }        -> the tournament tool publishes an event (needs the publish key)
 // POST /api/event { id, remove: true } -> the event was switched off in the tool
 
-const { redis, authorized, handler, HttpError } = require('./_store');
+const { redis, authorized, handler, onlyParams, HttpError } = require('./_store');
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 // Vercel functions accept and return at most 4.5 MB.
@@ -11,6 +11,7 @@ const MAX_BYTES = 4_000_000;
 
 module.exports = handler(['GET', 'POST'], async (req, res) => {
   if (req.method === 'GET') {
+    onlyParams(req, ['id']);
     const id = String(req.query.id || '');
     if (!ID.test(id)) throw new HttpError(400, 'invalid_id');
     const doc = await redis('GET', `event:${id}`);

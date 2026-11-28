@@ -251,6 +251,7 @@
       var starters = function (t) { return (t.players || []).filter(function (p) { return !p.role || p.role === "starter"; }); };
       ev.solo = (doc.teams || []).length > 0 && (doc.teams || []).every(function (t) { return starters(t).length <= 1; });
       ev.soloKey = {};
+      ev.lineup = {}; /* team id -> its starting players' keys (for the Elo rating) */
       /* format (1v1 / 2v2 / 3v3): the most common number of starting players */
       var nStart = {};
       (doc.teams || []).forEach(function (t) { var n = starters(t).length; if (n) nStart[n] = (nStart[n] || 0) + 1; });
@@ -271,6 +272,7 @@
           var who = identity("player", p.profileId, p.profileName, p.displayName);
           var pkey = who.key;
           ev.soloKey[t.id] = pkey;
+          ev.lineup[t.id] = [pkey];
           var P = model.players[pkey] || (model.players[pkey] = { key: pkey, name: who.name, fixed: who.fixed, names: {}, entries: [], photo: null, country: null, lastStart: "" });
           P.names[p.displayName] = true;
           addNames(P, p.aliases);
@@ -299,6 +301,7 @@
           if (m.winner === side) rec.w++; else rec.l++;
         });
         var entry = { ev: ev, team: t, place: placeOf[t.id] || null, rec: rec, players: t.players || [] };
+        ev.lineup[t.id] = [];
         T.entries.push(entry);
         if ((ev.start || "") >= T.lastStart) { T.lastStart = ev.start || ""; if (safeImg(t.logo)) T.logo = t.logo; if (!T.fixed) T.name = t.name; T.latest = entry; }
         else if (!T.logo && safeImg(t.logo)) T.logo = t.logo;
@@ -311,6 +314,7 @@
           addNames(P, p.aliases);
           P.entries.push({ ev: ev, teamKey: key, team: t, role: p.role, dnp: !!p.dnp, place: placeOf[t.id] || null });
           model.playerKeyOf[p.id] = pkey;
+          if ((!p.role || p.role === "starter") && ev.lineup[t.id].indexOf(pkey) < 0) ev.lineup[t.id].push(pkey);
           if ((ev.start || "") >= P.lastStart) { P.lastStart = ev.start || ""; if (!P.fixed) P.name = p.displayName; }
           /* most recent team, even if their latest event was a 1v1 */
           if ((ev.start || "") >= (P.lastTeamStart || "")) { P.lastTeamStart = ev.start || ""; P.latestTeam = { key: key, team: t }; }
@@ -428,7 +432,7 @@
         if (!inSet[e.ev.id] || (kind === "teams" && e.ev.solo)) return;
         var share = shareOf(e, kind);
         if (!share) return;
-        var pts = e.place ? placePoints(e.place.from) * sizeFactor(e.ev) * share : 0;
+        var P = entryPts(model, e, share), pts = P.pts;
         r.pts += pts; r.events++;
         if (e.place) {
           if (e.place.final && e.place.from === 1) r.titles++;
@@ -436,7 +440,7 @@
           r.placeSum += e.place.from; r.placed++;
         }
         if (pts > 0 && evDate(e.ev) > r.last) r.last = evDate(e.ev);
-        r.results.push({ ev: e.ev, place: e.place, pts: pts, share: share, role: e.role });
+        r.results.push({ ev: e.ev, place: e.place, pts: pts, base: P.base, factor: P.factor, bonus: P.bonus, share: share, role: e.role });
       });
       if (!r.events) return;
       r.avg = r.placed ? r.placeSum / r.placed : 999;
@@ -466,6 +470,138 @@
     return model._rank[kind].map[key] ? { row: model._rank[kind].map[key], total: model._rank[kind].total } : null;
   }
 
+  /* ------------------------------------------------------------ Elo rating
+     One rating per format (1v1 / 2v2 / 3v3), worked out by replaying every
+     series of every finished tournament in date order (config: rankings.rating).
+     Players carry the rating; a team's rating is the average of its starting
+     players'. Substitutes don't play in every series, so their rating stays as
+     it is. Forfeits count like any other win. */
+  function num(v, d) { return v == null || v === "" || isNaN(Number(v)) ? d : Number(v); }
+  var EL = RK.rating || {}, EF = EL.field || {};
+  var R0 = num(EL.start, 1000), EK = num(EL.k, 32), EK_NEW = num(EL.newK, 48), E_NEWN = num(EL.newSeries, 5);
+  var F_SCALE = num(EF.scale, 400) || 400, F_MIN = num(EF.min, 0.75), F_MAX = num(EF.max, 1.5);
+  var UPSET = num(EL.upset, 10), RATING_ON = EL.show !== false, ELO_POINTS = RATING_ON && EL.points !== false;
+  var FORMAT_ORDER = ["1v1", "2v2", "3v3", "4v4"];
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function winChance(ra, rb) { return 1 / (1 + Math.pow(10, (rb - ra) / 400)); }
+  /* An event's series in play order: stage by stage, then bracket series number
+     (or round by round in groups). */
+  function playOrder(ev) {
+    var at = {};
+    (ev.doc.stages || []).forEach(function (st) {
+      (st.rounds || []).forEach(function (r, ri) {
+        (r.matches || []).forEach(function (m, mi) { at[m.id] = [Number(st.orderIdx) || 0, m.seriesNo != null ? Number(m.seriesNo) : (ri + 1) * 1000 + mi]; });
+      });
+    });
+    return ev.matches.slice().sort(function (a, b) { var x = at[a.id] || [0, 0], y = at[b.id] || [0, 0]; return x[0] - y[0] || x[1] - y[1]; });
+  }
+  function ratingOf(model) {
+    if (model._elo) return model._elo;
+    var out = model._elo = { fmt: {}, ev: {} };
+    if (!RATING_ON) return out;
+    model.events.filter(function (ev) { return ev.phase === "past" && !ev.archive && ev.lineup && /^\dv\d$/.test(ev.format || ""); })
+      .sort(function (a, b) { return String(a.start || evDate(a)).localeCompare(String(b.start || evDate(b))) || evDate(a).localeCompare(evDate(b)) || String(a.id).localeCompare(String(b.id)); })
+      .forEach(function (ev) {
+        var F = has(out.fmt, ev.format) ? out.fmt[ev.format] : (out.fmt[ev.format] = { players: {}, series: 0 });
+        var lineup = ev.lineup;
+        var pl = function (k) { return has(F.players, k) ? F.players[k] : (F.players[k] = { key: k, r: R0, n: 0, w: 0, l: 0, d: 0, peak: null, hist: [], last: "" }); };
+        var teamR = function (id) {
+          var ks = lineup[id] || [], s = 0;
+          if (!ks.length) return null;
+          ks.forEach(function (k) { s += pl(k).r; });
+          return s / ks.length;
+        };
+        /* field strength: every team's rating going into the event */
+        var before = {}, sum = 0, cnt = 0;
+        Object.keys(lineup).forEach(function (id) { var r = teamR(id); if (r != null) { before[id] = r; sum += r; cnt++; } });
+        var field = cnt ? sum / cnt : R0;
+        var E = out.ev[ev.id] = { format: ev.format, field: field, factor: Math.min(F_MAX, Math.max(F_MIN, 1 + (field - R0) / F_SCALE)), before: before, after: {}, bonus: {}, rec: {}, series: 0 };
+        var start = {};
+        playOrder(ev).forEach(function (m) {
+          if (!m.decided || !m.winner || !m.teamA || !m.teamB) return;
+          var A = lineup[m.teamA.id], B = lineup[m.teamB.id];
+          if (!A || !A.length || !B || !B.length) return;
+          var ra = teamR(m.teamA.id), rb = teamR(m.teamB.id), ea = winChance(ra, rb);
+          var sa = m.winner === "a" ? 1 : m.winner === "b" ? 0 : 0.5;
+          [[A, sa, ea, m.teamA.id], [B, 1 - sa, 1 - ea, m.teamB.id]].forEach(function (s) {
+            var rec = E.rec[s[3]] || (E.rec[s[3]] = { w: 0, l: 0, d: 0 });
+            if (s[1] === 1) rec.w++; else if (s[1] === 0) rec.l++; else rec.d++;
+            s[0].forEach(function (k) {
+              var p = pl(k);
+              if (!has(start, k)) start[k] = p.r;
+              p.r += (p.n < E_NEWN ? EK_NEW : EK) * (s[1] - s[2]);
+              p.n++;
+              if (s[1] === 1) p.w++; else if (s[1] === 0) p.l++; else p.d++;
+            });
+            /* upset bonus: the bigger the underdog, the bigger the bonus */
+            if (s[1] === 1) E.bonus[s[3]] = (E.bonus[s[3]] || 0) + UPSET * (1 - s[2]);
+          });
+          E.series++; F.series++;
+        });
+        Object.keys(start).forEach(function (k) {
+          var p = pl(k);
+          p.hist.push({ ev: ev, from: start[k], r: p.r });
+          p.last = evDate(ev);
+          if (p.peak == null || p.r > p.peak) p.peak = p.r;
+        });
+        Object.keys(lineup).forEach(function (id) { var r = teamR(id); if (r != null) E.after[id] = r; });
+      });
+    return out;
+  }
+  function ratedFormats(model) {
+    var F = ratingOf(model).fmt;
+    return Object.keys(F).filter(function (f) { return F[f].series > 0; }).sort(function (a, b) {
+      var x = FORMAT_ORDER.indexOf(a), y = FORMAT_ORDER.indexOf(b);
+      return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || a.localeCompare(b);
+    });
+  }
+  function sortRated(rows) {
+    rows.sort(function (a, b) { return Math.round(b.r) - Math.round(a.r) || b.n - a.n || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
+    rows.forEach(function (r, i) { var p = rows[i - 1]; r.rank = p && Math.round(p.r) === Math.round(r.r) ? p.rank : i + 1; });
+    return rows;
+  }
+  /* Rating table for one format. A team's rating is where it stood after its
+     latest tournament in that format. */
+  function ratingRows(model, kind, f) {
+    model._rate = model._rate || {};
+    var ck = kind + "|" + f;
+    if (model._rate[ck]) return model._rate[ck];
+    var R = ratingOf(model), F = has(R.fmt, f) ? R.fmt[f] : null, rows = [];
+    if (F && kind === "players") {
+      Object.keys(F.players).forEach(function (k) {
+        var p = F.players[k], P = has(model.players, k) ? model.players[k] : null;
+        if (!p.n || !P) return;
+        rows.push({ x: P, key: k, name: P.name, r: p.r, n: p.n, w: p.w, l: p.l, d: p.d, peak: p.peak, last: p.last, hist: p.hist });
+      });
+    } else if (F) {
+      Object.keys(model.teams).forEach(function (k) {
+        var T = model.teams[k], row = { x: T, key: k, name: T.name, r: R0, n: 0, w: 0, l: 0, d: 0, peak: null, last: "", hist: [] };
+        T.entries.slice().reverse().forEach(function (e) { /* oldest first */
+          var E = R.ev[e.ev.id], rec = E && E.format === f && !e.ev.solo ? E.rec[e.team.id] : null;
+          if (!rec || E.after[e.team.id] == null) return;
+          row.w += rec.w; row.l += rec.l; row.d += rec.d; row.n += rec.w + rec.l + rec.d;
+          row.hist.push({ ev: e.ev, from: E.before[e.team.id], r: E.after[e.team.id] });
+          row.r = E.after[e.team.id]; row.last = evDate(e.ev);
+          if (row.peak == null || row.r > row.peak) row.peak = row.r;
+        });
+        if (row.n) rows.push(row);
+      });
+    }
+    sortRated(rows);
+    rows.byKey = {};
+    rows.forEach(function (r) { rows.byKey[r.key] = r; });
+    return (model._rate[ck] = rows);
+  }
+  /* Ranking points of one result: (place points × size × field strength + upset bonus) × share */
+  function entryPts(model, e, share) {
+    var base = e.place ? placePoints(e.place.from) * sizeFactor(e.ev) : 0;
+    var E = ELO_POINTS ? ratingOf(model).ev[e.ev.id] : null;
+    var f = E ? E.factor : 1, bonus = E && e.team ? E.bonus[e.team.id] || 0 : 0;
+    return { pts: (base * f + bonus) * share, base: base * share, factor: f, bonus: bonus * share };
+  }
+  function fmtRating(r) { return String(Math.round(r)); }
+  function fmtDelta(d) { var n = Math.round(d); return n > 0 ? "+" + n : n < 0 ? "−" + Math.abs(n) : "±0"; }
+
   function rankHref(board, kind, months) {
     return BASE + "/rankings/" + board + "/" + kind + (months !== DEF_MONTHS ? "?months=" + months : "");
   }
@@ -483,6 +619,7 @@
   }
   function rankTabs(active, months) {
     var tabs = BOARDS.map(function (b) { return [b.key, b.name, rankHref(b.key, "players", months)]; });
+    if (RATING_ON) tabs.push(["rating", "Elo rating", BASE + "/rankings/rating"]);
     if (AWARDS_ON) tabs.push(["awards", "Monthly awards", BASE + "/rankings/awards"]);
     return '<div class="hub-tabbar"><div class="container"><nav class="hub-tabs" aria-label="Rankings"><ul>' + tabs.map(function (t) {
       var on = t[0] === active;
@@ -497,8 +634,14 @@
   function formChip(res) {
     var p = res.place, from = p ? p.from : 0;
     var label = !p ? "–" : p.to > p.from ? p.from + "–" + p.to : ordinal(p.from);
-    var tip = res.ev.name + " · " + (p ? rankLabel(p.from, p.to) : "no placement") + " · " + fmtPts(res.pts) + " pts" + (res.share < 1 ? " (substitute)" : "");
+    var tip = res.ev.name + " · " + (p ? rankLabel(p.from, p.to) : "no placement") + " · " + fmtPts(res.pts) + " pts" + (res.share < 1 ? " (substitute)" : "") + ptsBreakdown(res);
     return '<a class="hub-form' + (p && p.final && from <= 3 ? " hub-form--" + from : "") + (res.share < 1 ? " hub-form--sub" : "") + '" href="' + res.ev.url + '" title="' + esc(tip) + '">' + esc(label) + "</a>";
+  }
+  /* " = 100 place × 1.12 field strength + 6.3 upset bonus" */
+  function ptsBreakdown(res) {
+    var f = res.factor || 1, b = res.bonus || 0;
+    if (Math.abs(f - 1) < 0.005 && b < 0.05) return "";
+    return " = " + fmtPts(res.base) + " for the place" + (Math.abs(f - 1) >= 0.005 ? " × " + f.toFixed(2) + " field strength" : "") + (b >= 0.05 ? " + " + fmtPts(b) + " upset bonus" : "");
   }
   function moveCell(prev, r) {
     if (!prev) return "";
@@ -532,6 +675,8 @@
       "<div><h3>The rules</h3><ul class=\"hub-rule-list\">" +
       "<li>Only finished tournaments count. Results come straight from the tournament tool.</li>" +
       (big ? "<li>Bigger tournaments are worth more. " + esc(big) + ". Up to " + (BIG[0][0] - 1) + " teams: normal points.</li>" : "") +
+      (ELO_POINTS ? "<li>Stronger fields are worth more. The place points are multiplied by the field strength: ×1 for an average field, up to ×" + fmtPts(F_MAX) + " for the strongest and down to ×" + fmtPts(F_MIN) + " for the weakest. It's based on the teams' <a href=\"" + BASE + "/rankings/rating\">Elo ratings</a> going into the tournament.</li>" +
+        "<li>Every series win adds an upset bonus of up to " + fmtPts(UPSET) + " points: about " + fmtPts(UPSET / 2) + " for beating an equal team, close to " + fmtPts(UPSET) + " for beating a much stronger one, and almost nothing for beating a much weaker one. Forfeit wins count too.</li>" : "") +
       "<li>Every starting player gets their team's points. Substitutes get " + (SUB === 0.5 ? "half" : Math.round(SUB * 100) + "%") + ", or nothing if marked as \"did not play\".</li>" +
       "<li>1v1 results count for players only.</li>" +
       "<li>Equal points: more titles first, then the better best finish, then whoever scored more recently.</li>" +
@@ -557,6 +702,101 @@
     if (prev && rows.length) html += '<p class="hub-muted hub-small hub-rank-foot">Arrows show the change since before ' + esc(prev.ev.name) + ". Hover over a result to see its points.</p>";
     html += rulesBox() + "</div>";
     return html;
+  }
+
+  /* Elo rating table: /hub/rankings/rating/<format>/<players|teams> */
+  function ratingHref(f, kind) { return BASE + "/rankings/rating/" + f + "/" + kind; }
+  function ratingRules() {
+    return '<section class="hub-section hub-rules" aria-labelledby="hub-rate-rules"><h2 id="hub-rate-rules">How the rating works</h2><div class="hub-rules-grid hub-rules-grid--one"><ul class="hub-rule-list">' +
+      "<li>The Elo rating measures skill from who you beat and who you lose to, series by series. Every player starts at " + R0 + ".</li>" +
+      "<li>Winning a series raises your rating and losing lowers it. Beating a stronger opponent gains more than beating a weaker one, and losing to a weaker opponent costs more.</li>" +
+      "<li>Each format has its own rating: 1v1, 2v2 and 3v3 are rated separately.</li>" +
+      "<li>A team's rating is the average of its starting players' ratings. Substitutes keep their rating, because we can't tell which series they played.</li>" +
+      "<li>A rating marked <span class=\"hub-prov\">new</span> is based on fewer than " + E_NEWN + " series, so it moves faster while it settles.</li>" +
+      "<li>Forfeit wins count like any other win. Only finished tournaments count.</li>" +
+      (ELO_POINTS ? '<li>The ratings also feed the <a href="' + BASE + '/rankings">ranking points</a>: tournaments with a stronger field are worth more, and upsets earn bonus points.</li>' : "") +
+      "</ul></div></section>";
+  }
+  function pageRating(model, f, kind) {
+    var fmts = ratedFormats(model);
+    if (!f) f = fmts.slice().sort(function (a, b) { return ratingOf(model).fmt[b].series - ratingOf(model).fmt[a].series; })[0] || "3v3";
+    var solo = f === "1v1";
+    if (solo) kind = "players";
+    setTitle(f + " Elo rating", "Mathatised Esports " + f + " Elo rating for " + kind + ": a skill rating from every series played.");
+    var rows = ratingRows(model, kind, f), isTeam = kind === "teams";
+    var F = ratingOf(model).fmt[f];
+    var html = subnav("rankings") + head({ crumbs: [{ label: "Rankings", href: BASE + "/rankings" }, { label: "Elo rating" }], eyebrow: "Rankings", title: "Elo rating",
+      lead: "A skill rating from every series played at Mathatised tournaments. Win and it goes up, lose and it goes down, by more or less depending on how strong the opponent was." }) + rankTabs("rating", DEF_MONTHS);
+    html += '<div class="container hub-body"><div class="hub-filters hub-rank-controls">' +
+      (fmts.length ? seg("Format", fmts.map(function (x) { return [x, x, ratingHref(x, x === "1v1" ? "players" : kind)]; }), f) : "") +
+      (solo ? "" : seg("Players or teams", [["players", "Players", ratingHref(f, "players")], ["teams", "Teams", ratingHref(f, "teams")]], kind)) +
+      (F ? '<span class="hub-muted hub-small">' + esc(plural(F.series, "series", "series")) + " rated</span>" : "") + "</div>";
+    html += rows.length ? '<div class="hub-table-wrap"><table class="hub-table hub-table--rank hub-table--rate"><thead><tr><th scope="col" class="num">#</th><th scope="col">' + (isTeam ? "Team" : "Player") +
+      '</th><th scope="col" class="num">Rating</th><th scope="col" class="num hub-col-opt">Last event</th><th scope="col" class="num">Series</th><th scope="col" class="num hub-col-opt">Peak</th><th scope="col" class="hub-col-opt">Last played</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        var lastH = r.hist[r.hist.length - 1], d = lastH ? lastH.r - lastH.from : 0;
+        /* a player's team at their latest tournament in this format */
+        var te = !isTeam && !solo && lastH ? r.x.entries.filter(function (e) { return e.ev === lastH.ev && e.teamKey; })[0] : null;
+        var sub = te ? '<span class="hub-rank-sub">' + esc(te.team.name) + "</span>" : "";
+        return '<tr class="' + (r.rank <= 3 ? "hub-rank-top hub-rank-top--" + r.rank : "") + '"><td class="num hub-rank-n">' + r.rank + '</td><th scope="row">' + whoLink(model, kind, r) + sub +
+          '</th><td class="num hub-rank-pts">' + fmtRating(r.r) + (r.n < E_NEWN ? ' <span class="hub-prov" title="Fewer than ' + E_NEWN + ' series: still settling">new</span>' : "") +
+          '</td><td class="num hub-col-opt">' + (lastH ? '<span class="hub-mv' + (Math.round(d) > 0 ? " hub-mv--up" : Math.round(d) < 0 ? " hub-mv--down" : "") + '" title="' + esc(lastH.ev.name) + '">' + fmtDelta(d) + "</span>" : "") +
+          '</td><td class="num nowrap">' + r.w + "–" + r.l + (r.d ? "–" + r.d : "") + '</td><td class="num hub-col-opt">' + (r.peak != null ? fmtRating(r.peak) : "—") +
+          '</td><td class="hub-col-opt nowrap">' + esc(shortDate(r.last)) + "</td></tr>";
+      }).join("") + "</tbody></table></div>" +
+      '<p class="hub-muted hub-small hub-rank-foot">Series: wins–losses. Last event: the change at their most recent ' + esc(f) + " tournament.</p>"
+      : '<p class="hub-empty">No rated ' + esc(f) + " series yet.</p>";
+    html += ratingRules() + "</div>";
+    return html;
+  }
+
+  /* Rating over time: one small line chart per format (single series, so no legend). */
+  function ratingChart(hist, title) {
+    if (!hist.length) return "";
+    var pts = [{ y: hist[0].from, tip: "Start: " + fmtRating(hist[0].from) }].concat(hist.map(function (h) {
+      return { y: h.r, tip: h.ev.name + " (" + shortDate(evDate(h.ev)) + "): " + fmtRating(h.r) + " (" + fmtDelta(h.r - h.from) + ")" };
+    }));
+    var W = 420, H = 170, L = 40, Rt = 46, T = 12, B = 22;
+    var ys = pts.map(function (p) { return p.y; }).concat([R0]);
+    var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
+    var span = Math.max(hi - lo, 40), step = span > 300 ? 100 : span > 120 ? 50 : 25;
+    lo = Math.floor((lo - 5) / step) * step; hi = Math.ceil((hi + 5) / step) * step;
+    var X = function (i) { return L + (pts.length < 2 ? (W - L - Rt) / 2 : i * (W - L - Rt) / (pts.length - 1)); };
+    var Y = function (v) { return T + (hi - v) * (H - T - B) / (hi - lo); };
+    var grid = "";
+    for (var v = lo; v <= hi; v += step) {
+      grid += '<line class="hub-chart-grid' + (v === R0 ? " hub-chart-base" : "") + '" x1="' + L + '" x2="' + (W - Rt) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/>' +
+        '<text class="hub-chart-tick" x="' + (L - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + v + "</text>";
+    }
+    var line = pts.map(function (p, i) { return (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.y).toFixed(1); }).join("");
+    var marks = pts.map(function (p, i) {
+      return '<g class="hub-chart-pt"><title>' + esc(p.tip) + '</title><circle class="hub-chart-hit" cx="' + X(i).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="10"/>' +
+        '<circle class="hub-chart-dot" cx="' + X(i).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="4"/></g>';
+    }).join("");
+    var lastP = pts[pts.length - 1];
+    var label = '<text class="hub-chart-label" x="' + (X(pts.length - 1) + 8).toFixed(1) + '" y="' + (Y(lastP.y) + 4).toFixed(1) + '">' + fmtRating(lastP.y) + "</text>";
+    var axis = '<text class="hub-chart-tick" x="' + L + '" y="' + (H - 6) + '">Start</text><text class="hub-chart-tick" x="' + (W - Rt) + '" y="' + (H - 6) + '" text-anchor="end">' + esc(shortDate(evDate(hist[hist.length - 1].ev))) + "</text>";
+    return '<figure class="hub-chart"><figcaption>' + esc(title) + '</figcaption><svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(title + ": from " + fmtRating(pts[0].y) + " to " + fmtRating(lastP.y) + " over " + plural(hist.length, "tournament")) + '">' +
+      grid + '<path class="hub-chart-line" d="' + line + '"/>' + marks + label + axis + "</svg></figure>";
+  }
+  /* Infobox rows + chart section for a player's or team's ratings */
+  function ratingBlocks(model, kind, key) {
+    var rows = [], charts = "", evRate = {};
+    if (!RATING_ON) return { rows: rows, charts: charts, evRate: evRate };
+    ratedFormats(model).forEach(function (f) {
+      if (kind === "teams" && f === "1v1") return;
+      var all = ratingRows(model, kind, f), r = has(all.byKey, key) ? all.byKey[key] : null;
+      if (!r) return;
+      rows.push([f + " rating", '<a href="' + ratingHref(f, kind) + '">' + fmtRating(r.r) + "</a> · #" + r.rank + " of " + all.length + (r.n < E_NEWN ? ' <span class="hub-prov">new</span>' : "")]);
+      charts += ratingChart(r.hist, f + " rating");
+      r.hist.forEach(function (h) { evRate[h.ev.id] = h; });
+    });
+    return { rows: rows, charts: charts ? '<section class="hub-section"><h2>Elo rating</h2><div class="hub-charts">' + charts + '</div><p class="hub-muted hub-small">Each dot is a tournament. The Rating column in the results above shows the rating after each one. <a href="' + BASE + '/rankings/rating">How the rating works</a></p></section>' : "", evRate: evRate };
+  }
+  function rateCell(h) {
+    if (!h) return '<span class="hub-muted">—</span>';
+    var d = Math.round(h.r - h.from);
+    return fmtRating(h.r) + ' <span class="hub-mv' + (d > 0 ? " hub-mv--up" : d < 0 ? " hub-mv--down" : "") + '">' + fmtDelta(h.r - h.from) + "</span>";
   }
 
   /* Monthly cycle awards: each month's Regionals + Showdown */
@@ -843,7 +1083,8 @@
   var KIND = { round_robin: "Groups", swiss: "Swiss", single_elim: "Bracket", double_elim: "Bracket", two_legged: "Two-legged ties", manual: "Matches" };
   var KIND_LONG = { round_robin: "Round robin groups", swiss: "Swiss stage", single_elim: "Single elimination", double_elim: "Double elimination", two_legged: "Two-legged ties", manual: "Matches" };
 
-  function stageSlug(st) { return st.slug || slugify(st.name); }
+  /* A stage's address part: the tool's slug if it's a plain one, otherwise made safe here. */
+  function stageSlug(st) { return /^[a-z0-9-]{1,80}$/.test(st.slug || "") ? st.slug : slugify(st.slug || st.name); }
 
   function eventTabs(ev, active) {
     var stages = (ev.doc.stages || []).slice().sort(function (a, b) { return a.orderIdx - b.orderIdx; });
@@ -972,8 +1213,8 @@
       return '<div class="hub-group"><h3>' + esc(g.label || g.name) + '</h3><div class="hub-table-wrap"><table class="hub-table hub-table--group"><thead><tr><th scope="col" class="num">#</th><th scope="col">Team</th><th scope="col" class="num" title="Played">P</th><th scope="col" class="num" title="Won">W</th>' +
         (draws ? '<th scope="col" class="num" title="Drawn">D</th>' : "") + '<th scope="col" class="num" title="Lost">L</th><th scope="col" class="num" title="Game difference">+/−</th><th scope="col" class="num" title="Points">Pts</th></tr></thead><tbody>' +
         g.rows.map(function (r) {
-          return '<tr class="' + (r.zone ? "zone-" + esc(r.zone) : "") + '"' + (r.zoneLabel ? ' title="' + esc(r.zoneLabel) + '"' : "") + '><td class="num">' + esc(r.groupRank || r.rank) + "</td><td>" + teamLink(model, r.team, ev) + '</td><td class="num">' + r.played + '</td><td class="num">' + r.wins + "</td>" +
-            (draws ? '<td class="num">' + r.draws + "</td>" : "") + '<td class="num">' + r.losses + '</td><td class="num">' + (r.gameDiff > 0 ? "+" : "") + r.gameDiff + '</td><td class="num"><strong>' + r.points + "</strong></td></tr>";
+          return '<tr class="' + (r.zone ? "zone-" + esc(r.zone) : "") + '"' + (r.zoneLabel ? ' title="' + esc(r.zoneLabel) + '"' : "") + '><td class="num">' + esc(r.groupRank || r.rank) + "</td><td>" + teamLink(model, r.team, ev) + '</td><td class="num">' + esc(r.played) + '</td><td class="num">' + esc(r.wins) + "</td>" +
+            (draws ? '<td class="num">' + esc(r.draws) + "</td>" : "") + '<td class="num">' + esc(r.losses) + '</td><td class="num">' + (r.gameDiff > 0 ? "+" : "") + esc(r.gameDiff) + '</td><td class="num"><strong>' + esc(r.points) + "</strong></td></tr>";
         }).join("") + "</tbody></table></div></div>";
     }).join("") + "</div>" : "";
     var zones = (st.zones || []).filter(function (z) { return z.label; });
@@ -1209,8 +1450,9 @@
     var latest = T.latest || T.entries[0];
     var rk = overallRow(model, "teams", T.key), ptsOf = {};
     if (rk) rk.row.results.forEach(function (x) { ptsOf[x.ev.id] = x.pts; });
+    var rate = ratingBlocks(model, "teams", T.key), hasRate = rate.rows.length > 0;
     var box = infobox(T.name, logo(T.logo, T.name, "hub-logo--xl"), [
-      ["Ranking", rk ? '<a href="' + rankHref(BOARDS[0].key, "teams", DEF_MONTHS) + '">#' + rk.row.rank + " " + esc(BOARDS[0].name) + "</a> · " + fmtPts(rk.row.pts) + " pts" : ""],
+      ["Ranking", rk ? '<a href="' + rankHref(BOARDS[0].key, "teams", DEF_MONTHS) + '">#' + rk.row.rank + " " + esc(BOARDS[0].name) + "</a> · " + fmtPts(rk.row.pts) + " pts" : ""]].concat(rate.rows, [
       ["Formerly", esc(former.join(", "))],
       ["Also known as", esc(names.join(", "))],
       ["Tournaments", esc(T.entries.length)],
@@ -1218,7 +1460,7 @@
       ["Best finish", best ? esc(rankLabel(best.place.from, best.place.to)) + ' <span class="hub-muted">(' + esc(best.ev.name) + ")</span>" : ""],
       ["Series record", esc(w + "–" + l)],
       ["Latest event", latest ? '<a href="' + latest.ev.url + '">' + esc(latest.ev.name) + "</a>" : ""]
-    ]);
+    ]));
     var matches = [];
     T.entries.forEach(function (e) {
       e.ev.matches.forEach(function (m) {
@@ -1230,13 +1472,13 @@
       lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "" });
     html += '<div class="container hub-body hub-split"><div class="hub-main">' +
       (latest ? '<section class="hub-section"><h2>Roster</h2><p class="hub-muted hub-small">At ' + esc(latest.ev.name) + "</p>" + roster(model, latest.players) + "</section>" : "") +
-      '<section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Place</th><th scope="col" class="num">Pts</th><th scope="col" class="num">W–L</th><th scope="col">Roster</th></tr></thead><tbody>' +
+      '<section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Place</th><th scope="col" class="num">Pts</th>' + (hasRate ? '<th scope="col" class="num">Rating</th>' : "") + '<th scope="col" class="num">W–L</th><th scope="col">Roster</th></tr></thead><tbody>' +
       T.entries.map(function (e) {
-        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + placeCell(e) + '</td><td class="num">' + (ptsOf[e.ev.id] != null ? fmtPts(ptsOf[e.ev.id]) : '<span class="hub-muted">—</span>') + '</td><td class="num">' + (e.ev.archive ? "—" : e.rec.w + "–" + e.rec.l) + "</td><td>" +
+        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + placeCell(e) + '</td><td class="num">' + (ptsOf[e.ev.id] != null ? fmtPts(ptsOf[e.ev.id]) : '<span class="hub-muted">—</span>') + "</td>" + (hasRate ? '<td class="num nowrap">' + rateCell(rate.evRate[e.ev.id]) + "</td>" : "") + '<td class="num">' + (e.ev.archive ? "—" : e.rec.w + "–" + e.rec.l) + "</td><td>" +
           e.players.filter(function (p) { return p.role === "starter" || p.role === "substitute"; }).map(function (p) {
             return '<a href="' + BASE + "/players/" + esc(playerKey(model, p)) + '">' + esc(p.displayName) + "</a>";
           }).join(", ") + "</td></tr>";
-      }).join("") + "</tbody></table></div></section>" +
+      }).join("") + "</tbody></table></div></section>" + rate.charts +
       (matches.length ? '<section class="hub-section"><h2>Recent matches</h2><div class="hub-mlist">' + matches.slice(0, 12).map(function (x) { return matchRow(model, x.ev, x.m); }).join("") + "</div></section>" : "") +
       "</div>" + box + "</div>";
     return html;
@@ -1251,21 +1493,22 @@
     P.entries.forEach(function (e) { if (e.teamKey) teams[e.teamKey] = e.team.name; });
     var rk = overallRow(model, "players", P.key), ptsOf = {};
     if (rk) rk.row.results.forEach(function (x) { ptsOf[x.ev.id] = x.pts; });
+    var rate = ratingBlocks(model, "players", P.key), hasRate = rate.rows.length > 0;
     var box = infobox(P.name, logo(P.photo, P.name, "hub-logo--xl hub-avatar"), [
-      ["Ranking", rk ? '<a href="' + rankHref(BOARDS[0].key, "players", DEF_MONTHS) + '">#' + rk.row.rank + " " + esc(BOARDS[0].name) + "</a> · " + fmtPts(rk.row.pts) + " pts" : ""],
+      ["Ranking", rk ? '<a href="' + rankHref(BOARDS[0].key, "players", DEF_MONTHS) + '">#' + rk.row.rank + " " + esc(BOARDS[0].name) + "</a> · " + fmtPts(rk.row.pts) + " pts" : ""]].concat(rate.rows, [
       ["Alternate IDs", esc(names.join(", "))],
       ["Country", esc(P.country || "")],
       ["Latest team", cur ? '<a href="' + BASE + "/teams/" + esc(cur.key) + '">' + esc(cur.team.name) + "</a>" : ""],
       ["Teams", Object.keys(teams).map(function (k) { return '<a href="' + BASE + "/teams/" + esc(k) + '">' + esc(teams[k]) + "</a>"; }).join(", ")],
       ["Tournaments", esc(P.entries.length)],
       ["Titles", titles.length ? esc(titles.length) : ""]
-    ]);
+    ]));
     var html = subnav("players") + head({ crumbs: [{ label: "Players", href: BASE + "/players" }, { label: P.name }], media: logo(P.photo, P.name, "hub-logo--lg hub-avatar"), eyebrow: "Player", title: P.name,
       lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "" });
-    html += '<div class="container hub-body hub-split"><div class="hub-main"><section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Team</th><th scope="col">Role</th><th scope="col">Place</th><th scope="col" class="num">Pts</th></tr></thead><tbody>' +
+    html += '<div class="container hub-body hub-split"><div class="hub-main"><section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Team</th><th scope="col">Role</th><th scope="col">Place</th><th scope="col" class="num">Pts</th>' + (hasRate ? '<th scope="col" class="num">Rating</th>' : "") + "</tr></thead><tbody>" +
       P.entries.map(function (e) {
-        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + (e.teamKey ? teamLink(model, e.team, e.ev) : '<span class="hub-muted">—</span>') + "</td><td>" + esc(ROLE[e.role] || e.role || "") + (e.dnp ? ' <span class="hub-muted">(did not play)</span>' : "") + "</td><td>" + placeCell(e) + '</td><td class="num">' + (ptsOf[e.ev.id] != null ? fmtPts(ptsOf[e.ev.id]) : '<span class="hub-muted">—</span>') + "</td></tr>";
-      }).join("") + "</tbody></table></div></section></div>" + box + "</div>";
+        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + (e.teamKey ? teamLink(model, e.team, e.ev) : '<span class="hub-muted">—</span>') + "</td><td>" + esc(ROLE[e.role] || e.role || "") + (e.dnp ? ' <span class="hub-muted">(did not play)</span>' : "") + "</td><td>" + placeCell(e) + '</td><td class="num">' + (ptsOf[e.ev.id] != null ? fmtPts(ptsOf[e.ev.id]) : '<span class="hub-muted">—</span>') + "</td>" + (hasRate ? '<td class="num nowrap">' + rateCell(rate.evRate[e.ev.id]) + "</td>" : "") + "</tr>";
+      }).join("") + "</tbody></table></div></section>" + rate.charts + "</div>" + box + "</div>";
     return html;
   }
 
@@ -1291,7 +1534,7 @@
       '<p class="hub-md-meta">' + [live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : "", esc(m.formatLabel || ""), m.status === "forfeit" ? "Forfeit" : "", m.scheduledTime ? esc(m.scheduledDate + " · " + m.scheduledTime + (m.scheduledZone ? " " + m.scheduledZone : "")) : ""].filter(Boolean).join(" · ") + "</p>" +
       (games.length ? '<table class="hub-table hub-table--games"><thead><tr><th scope="col">Game</th><th scope="col" class="num">' + esc(m.teamA ? m.teamA.shortName || m.teamA.name : "A") + '</th><th scope="col" class="num">' + esc(m.teamB ? m.teamB.shortName || m.teamB.name : "B") + "</th><th></th></tr></thead><tbody>" +
         games.map(function (g) {
-          return "<tr><td>Game " + g.number + '</td><td class="num' + (g.winner === "a" ? " is-win" : "") + '">' + esc(g.a) + '</td><td class="num' + (g.winner === "b" ? " is-win" : "") + '">' + esc(g.b) + "</td><td>" + (g.overtime ? '<span class="hub-chip">OT</span>' : "") + "</td></tr>";
+          return "<tr><td>Game " + esc(g.number) + '</td><td class="num' + (g.winner === "a" ? " is-win" : "") + '">' + esc(g.a) + '</td><td class="num' + (g.winner === "b" ? " is-win" : "") + '">' + esc(g.b) + "</td><td>" + (g.overtime ? '<span class="hub-chip">OT</span>' : "") + "</td></tr>";
         }).join("") + "</tbody></table>" : '<p class="hub-muted">' + (m.decided ? "Game scores weren't recorded for this match." : "Game scores appear here as the match is played.") + "</p>") +
       "</div>";
   }
@@ -1353,6 +1596,8 @@
       if (b[1] === "awards" && !b[2]) {
         if (!AWARDS_ON) return go(BASE + "/rankings", true); /* awards switched off in config.js */
         html = pageAwards(model);
+      } else if (b[1] === "rating" && RATING_ON) {
+        html = (!b[2] || /^\dv\d$/.test(b[2])) && (!b[3] || b[3] === "players" || b[3] === "teams") && !b[4] ? pageRating(model, b[2] || "", b[3] === "teams" ? "teams" : "players") : notFound("rating");
       } else {
         var rb = boardOf(b[1] || BOARDS[0].key);
         html = rb && (!b[2] || b[2] === "players" || b[2] === "teams") && !b[3] ? pageRankings(model, rb, b[2] === "teams" ? "teams" : "players", monthsParam()) : notFound("ranking");

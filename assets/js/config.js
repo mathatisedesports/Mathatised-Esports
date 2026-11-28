@@ -234,6 +234,19 @@ window.SITE = {
                    start from the month in `from` and count the series
                    listed. `consistentMin` = how many tournaments in the
                    month someone needs for "Most consistent".
+       rating:     the Elo skill rating, one per format (1v1, 2v2, 3v3).
+                   Everyone starts at `start`. After every series both sides
+                   move by up to `k` points (`newK` for someone's first
+                   `newSeries` series, so newcomers settle quickly). A team's
+                   rating is the average of its starting players' ratings.
+                   field:  a tournament's points are multiplied by its field
+                           strength: 1 + (average rating - start) / scale,
+                           kept between min and max.
+                   upset:  bonus points for each series won: upset × the
+                           chance the winner had of losing (an even series
+                           gives half of it, a big upset nearly all of it).
+                   points: false = the rating is shown but doesn't change
+                           ranking points.
     ------------------------------------------------------------------------- */
     rankings: {
       months: 0,
@@ -247,6 +260,7 @@ window.SITE = {
         { key: "1v1-showdown", name: "1v1 Showdown", series: ["mecs-showdown"], format: "1v1", about: "The MECS Middle East 1v1 Showdown." },
         { key: "3v3-showdown", name: "3v3 Showdown", series: ["mecs-showdown"], format: "3v3", about: "The MECS Middle East 3v3 Showdown." }
       ],
+      rating: { start: 1000, k: 32, newK: 48, newSeries: 5, field: { scale: 200, min: 0.75, max: 1.5 }, upset: 10, points: true },
       awards: { show: false, from: "2026-11", series: ["mecs-regionals", "mecs-showdown"], consistentMin: 2 }
     }
   },
