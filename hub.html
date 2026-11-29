@@ -25,21 +25,27 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261129d">
-  <link rel="stylesheet" href="assets/css/hub.css?v=20261129d">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261129h">
+  <link rel="stylesheet" href="assets/css/hub.css?v=20261129h">
   <script src="/assets/js/theme-init.js?v=20261128b"></script>
   <script defer src="/_vercel/insights/script.js"></script>
-  <script src="assets/js/config.js?v=20261129d" defer></script>
-  <script src="assets/js/site.js?v=20261129d" defer></script>
-  <script src="assets/js/hub.js?v=20261129d" defer></script>
+  <script src="assets/js/config.js?v=20261129h" defer></script>
+  <script src="assets/js/site.js?v=20261129h" defer></script>
+  <script src="assets/js/hub.js?v=20261129h" defer></script>
 </head>
 <body data-page="hub">
   <a class="skip-link" href="/hub" id="hub-skip">Skip to content</a>
   <header id="site-header" class="site-header"></header>
 
   <main id="main" tabindex="-1">
-    <div id="hub-root" class="hub" aria-live="polite">
-      <div class="container hub-loading"><span class="hub-spinner" aria-hidden="true"></span> Loading the Tournament Hub…</div>
+    <div id="hub-root" class="hub">
+      <!-- Grey placeholder shapes while the first data loads (later visits use saved data and skip this) -->
+      <div class="hub-skel" aria-hidden="true">
+        <div class="hub-skel-nav"><div class="container"><i></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="hub-skel-head"><div class="container"><i class="hub-skel-title"></i><i class="hub-skel-line"></i></div></div>
+        <div class="container hub-skel-body"><i class="hub-skel-card"></i><i class="hub-skel-row"></i><i class="hub-skel-row"></i><i class="hub-skel-row"></i><i class="hub-skel-row"></i></div>
+      </div>
+      <p class="sr-only">Loading the Tournament Hub…</p>
     </div>
   </main>
 

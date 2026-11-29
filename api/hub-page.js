@@ -35,7 +35,7 @@ function config() {
       vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8'), ctx, { timeout: 500 });
       SITE = ctx.window.SITE || {};
     } catch (e) {
-      SITE = {};
+      return {}; // not remembered: the next request tries again
     }
   }
   return SITE;
@@ -45,6 +45,12 @@ function config() {
 function slugify(t) {
   return String(t || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'item';
+}
+function hash36(s) { let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+/** Same as hub.js: names with no Latin letters/digits get a short stable code, not "item". */
+function nameKey(name, id) {
+  const k = slugify(name);
+  return k !== 'item' || /item/i.test(String(name)) ? k : 'n-' + hash36(id || String(name).trim());
 }
 function seriesFor(hub, text) {
   const t = String(text || '').toLowerCase().trim();
@@ -89,7 +95,7 @@ function events(index, docs, hub) {
     while (used[`${series}/${p}`]) p += '-2';
     used[`${series}/${p}`] = true;
     const teams = doc.teams || [];
-    const solo = teams.length > 0 && teams.every((t) => starters(t).length <= 1);
+    const solo = teams.some((t) => starters(t).length === 1) && teams.every((t) => starters(t).length <= 1);
     const counts = {};
     teams.forEach((t) => { const n = starters(t).length; if (n) counts[n] = (counts[n] || 0) + 1; });
     const common = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
@@ -106,7 +112,10 @@ function events(index, docs, hub) {
 function describe(parts, index, docs, site) {
   const hub = site.hub || {};
   const evs = events(index, docs, hub);
-  const seriesName = (k) => ((hub.series || []).find((x) => x.key === k) || {}).name || '';
+  const seriesName = (k) => ((hub.series || []).find((x) => x.key === k) || {}).name || (k === 'other' ? 'Other Tournaments' : '');
+  // Same as hub.js: while the visibility rule is on, people with too few tournaments get no own page.
+  const vis = index.visibility || {};
+  const hidden = (n) => vis.enabled && n < (vis.minTournaments || 1);
   const [a, b] = parts;
 
   if (!a) return null;
@@ -122,18 +131,19 @@ function describe(parts, index, docs, site) {
   }
 
   if (a === 'teams' && b) {
-    let name = '', logo = null, last = '', n = 0, titles = [];
+    let name = '', logo = null, last = '', titles = []; const seen = new Set();
     evs.forEach((e) => {
       if (e.solo) return;
       (e.doc.teams || []).forEach((t) => {
-        const keys = [slugify(t.profileName || t.name), aliasKey(hub.teams, t.name)].concat((t.formerNames || []).map(slugify));
-        if (!keys.includes(b)) return;
-        n++;
+        const keys = [nameKey(t.profileName || t.name, t.profileId), aliasKey(hub.teams, t.name)].concat((t.formerNames || []).map(slugify));
+        if (!keys.includes(b) || seen.has(e.s.id)) return;
+        seen.add(e.s.id);
         if (e.s.phase === 'past' && e.champion && e.champion.id === t.id) titles.push(e.name);
         if (String(e.start || '') >= last) { last = String(e.start || ''); name = t.profileName || t.name; if (t.logo) logo = t.logo; }
       });
     });
-    if (!n) return null;
+    const n = seen.size;
+    if (!n || hidden(n)) return null;
     return {
       title: name,
       desc: `${name} on the Mathatised Esports Tournament Hub: ${plural(n, 'tournament')}${titles.length ? `, ${plural(titles.length, 'title')} (${titles.join(', ')} Champion)` : ''}. Results, roster, ranking and rating.`,
@@ -142,15 +152,15 @@ function describe(parts, index, docs, site) {
   }
 
   if (a === 'players' && b) {
-    let name = '', photo = null, team = '', last = '', n = 0, titles = [];
+    let name = '', photo = null, team = '', last = '', titles = []; const seen = new Set();
     evs.forEach((e) => {
       (e.doc.teams || []).forEach((t) => {
         const list = e.solo ? [starters(t)[0] || (t.players || [])[0] || { displayName: t.name }] : (t.players || []);
         list.forEach((p) => {
           if (!p) return;
-          const keys = [slugify(p.profileName || p.displayName), aliasKey(hub.players, p.displayName)];
-          if (!keys.includes(b)) return;
-          n++;
+          const keys = [nameKey(p.profileName || p.displayName, p.profileId), aliasKey(hub.players, p.displayName)];
+          if (!keys.includes(b) || seen.has(e.s.id)) return;
+          seen.add(e.s.id);
           if (e.s.phase === 'past' && e.champion && e.champion.id === t.id && (!p.role || p.role === 'starter')) titles.push(e.name);
           if (String(e.start || '') >= last) {
             last = String(e.start || '');
@@ -161,7 +171,8 @@ function describe(parts, index, docs, site) {
         });
       });
     });
-    if (!n) return null;
+    const n = seen.size;
+    if (!n || hidden(n)) return null;
     return {
       title: name,
       desc: `${name}${team ? ` (${team})` : ''} on the Mathatised Esports Tournament Hub: ${plural(n, 'tournament')}${titles.length ? `, ${plural(titles.length, 'title')}` : ''}. Results, ranking and rating.`,
@@ -179,7 +190,7 @@ function describe(parts, index, docs, site) {
 
   const e = evs.find((x) => x.series === a && x.path === b);
   if (!e) {
-    const arc = (hub.archive || []).find((x) => (x.series || '') === a && slugify(x.path || x.slug || x.name) === b);
+    const arc = (hub.archive || []).find((x) => (x.series || seriesFor(hub, x.name)) === a && slugify(x.path || x.slug || x.name) === b);
     if (!arc) return null;
     return { title: arc.name, desc: `${[dateRange(arc.start, arc.end), arc.region, arc.format].filter(Boolean).join(' · ')}.${arc.podium && arc.podium[0] ? ` Champion: ${arc.podium[0]}.` : ''}`, image: arc.logo || null };
   }
@@ -227,7 +238,16 @@ async function imageUrl(img) {
   return mime && /^image\/(png|jpeg|webp|gif)$/.test(mime[1]) ? SITE_URL + img : null;
 }
 
+// Tournament data kept in memory for a minute, so a burst of link previews
+// (a link posted in a busy channel) reads storage once, not once per visit.
+let CACHE = null;
 async function loadData() {
+  if (CACHE && Date.now() - CACHE.at < 60000) return CACHE.data;
+  const data = await readData();
+  if (data) CACHE = { at: Date.now(), data };
+  return data;
+}
+async function readData() {
   const raw = await redis('GET', 'site:index');
   if (!raw) return null;
   const index = JSON.parse(raw);
@@ -248,11 +268,13 @@ function cleanParts(p) {
 async function handler(req, res) {
   let html;
   try { html = page(); } catch (e) { res.statusCode = 500; res.end('The Tournament Hub is unavailable.'); return; }
-  const q = new URL(req.url || '/', 'http://x').searchParams;
-  const parts = cleanParts(q.get('p'));
-  const urlPath = HUB + (parts.length ? '/' + parts.map(encodeURIComponent).join('/') : '');
   let out = html;
   try {
+    const q = new URL(req.url || '/', 'http://x').searchParams;
+    const parts = cleanParts(q.get('p'));
+    const urlPath = HUB + (parts.length ? '/' + parts.map(encodeURIComponent).join('/') : '');
+    // Extras such as tracking tags don't change the preview, and the minute-long
+    // memory cache above means they can't force extra storage reads either.
     if (parts.length) {
       const noData = ['tournaments', 'rankings'].includes(parts[0]) || (parts.length === 1 && ['teams', 'players'].includes(parts[0]));
       const data = noData ? { index: { events: [] }, docs: {} } : await loadData();

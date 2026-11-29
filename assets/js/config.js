@@ -226,6 +226,11 @@ window.SITE = {
                    tournament with 9 to 16 teams gives 1.5 times the points.
        substitute: share of the team's points a substitute gets (0.5 = half).
                    A substitute marked "Did not play" in the tool gets nothing.
+       inactiveAfter: months without a tournament before a player or team
+                   shows as "Inactive" (2 = two months). Inactive ones keep
+                   their points and history but get no place number, and are
+                   hidden from the rankings until a visitor shows them. They
+                   are active again as soon as they play. 0 = switch this off.
        boards:     the ranking tables. `series` = which Hub series count
                    (see `series` above); `format` = only 1v1, 2v2 or 3v3.
                    Leave both out to count every tournament.
@@ -254,6 +259,7 @@ window.SITE = {
       points: { "1": 100, "2": 70, "3": 50, "4": 40, "5-6": 25, "7-8": 15, "9-12": 10, "13-16": 5, "17+": 2 },
       bigEvents: { "9-16": 1.5, "17+": 2 },
       substitute: 0.5,
+      inactiveAfter: 2,
       boards: [
         { key: "overall", name: "Overall", about: "Every Mathatised tournament in every format: 1v1, 2v2 and 3v3." },
         { key: "regionals", name: "MECS Regionals", series: ["mecs-regionals"], about: "The weekend 2v2 MECS Regionals, with the Middle East, APAC and EU together." },

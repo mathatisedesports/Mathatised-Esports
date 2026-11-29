@@ -99,6 +99,7 @@
     pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
     play: '<path d="M7 4v16l13-8z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
     kick: '<path d="M4 3h5v6h2V6h2V3h7v6h-3v2h-2v2h2v2h3v6h-7v-3h-2v-3H9v6H4z"/>'
   };
   function icon(name, cls) {
