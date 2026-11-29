@@ -604,7 +604,7 @@
      series of every finished tournament in date order (config: rankings.rating).
      Players carry the rating; a team's rating is the average of its starting
      players'. Substitutes don't play in every series, so their rating stays as
-     it is. Forfeits count like any other win. */
+     it is. Forfeits count like any other win; a no show only costs the team that didn't turn up. */
   function num(v, d) { return v == null || v === "" || isNaN(Number(v)) ? d : Number(v); }
   var EL = RK.rating || {}, EF = EL.field || {};
   var R0 = num(EL.start, 1000), EK = num(EL.k, 32), EK_NEW = num(EL.newK, 48), E_NEWN = num(EL.newSeries, 5);
@@ -655,15 +655,19 @@
           [[A, sa, ea, m.teamA.id], [B, 1 - sa, 1 - ea, m.teamB.id]].forEach(function (s) {
             var rec = E.rec[s[3]] || (E.rec[s[3]] = { w: 0, l: 0, d: 0 });
             if (s[1] === 1) rec.w++; else if (s[1] === 0) rec.l++; else rec.d++;
+            /* No show (marked in the tool): the team that didn't turn up loses rating as
+               usual, but the winner gains nothing and gets no upset bonus, because no
+               game was played. A normal forfeit counts like any other result. */
+            var freeWin = m.noShow && s[1] === 1;
             s[0].forEach(function (k) {
               var p = pl(k);
               if (!has(start, k)) start[k] = p.r;
-              p.r += (p.n < E_NEWN ? EK_NEW : EK) * (s[1] - s[2]);
+              if (!freeWin) p.r += (p.n < E_NEWN ? EK_NEW : EK) * (s[1] - s[2]);
               p.n++;
               if (s[1] === 1) p.w++; else if (s[1] === 0) p.l++; else p.d++;
             });
             /* upset bonus: the bigger the underdog, the bigger the bonus */
-            if (s[1] === 1) E.bonus[s[3]] = (E.bonus[s[3]] || 0) + UPSET * (1 - s[2]);
+            if (s[1] === 1 && !freeWin) E.bonus[s[3]] = (E.bonus[s[3]] || 0) + UPSET * (1 - s[2]);
           });
           E.series++; F.series++;
         });
@@ -962,6 +966,7 @@
       "<li><b>Everyone starts at " + R0 + ".</b></li>" +
       "<li><b>Win a series and your rating goes up.</b> Lose one and it goes down.</li>" +
       "<li><b>Beating a stronger opponent gives more.</b> Losing to a weaker one costs more.</li>" +
+      "<li><b>No shows:</b> a team that doesn't turn up loses rating, but the other team gains nothing for the free win.</li>" +
       "<li><b>1v1, 2v2 and 3v3 each have their own rating.</b> A team's rating is the average of its players' ratings.</li>" +
       '<li><span class="hub-prov">new</span> means fewer than ' + E_NEWN + " series played, so the rating is still settling.</li>" +
       "</ul>" +
@@ -1645,7 +1650,7 @@
       side(m.teamA, m.placeholderA, "a") +
       '<span class="hub-mrow-score">' + (shown ? esc(score(m, "a")) + "<i>–</i>" + esc(score(m, "b")) : '<span class="hub-muted">vs</span>') + "</span>" +
       side(m.teamB, m.placeholderB, "b") +
-      '<span class="hub-mrow-meta">' + esc(m.formatShort || "") + (m.status === "forfeit" ? " · Forfeit" : "") + "</span></button>";
+      '<span class="hub-mrow-meta">' + esc(m.formatShort || "") + (m.status === "forfeit" ? (m.noShow ? " · No show" : " · Forfeit") : "") + "</span></button>";
   }
 
   /* Top three of a finished tournament, shown first on its page */
@@ -2256,7 +2261,7 @@
       '<div class="hub-md-team' + (m.winner === "a" ? " is-win" : "") + '">' + logo(m.teamA && m.teamA.logo, m.teamA ? m.teamA.name : "?", "hub-logo--md") + "<span>" + esc(m.teamA ? m.teamA.name : m.placeholderA || "TBD") + "</span></div>" +
       '<div class="hub-md-num">' + (m.decided || live ? esc(score(m, "a")) + "<i>–</i>" + esc(score(m, "b")) : "vs") + "</div>" +
       '<div class="hub-md-team' + (m.winner === "b" ? " is-win" : "") + '">' + logo(m.teamB && m.teamB.logo, m.teamB ? m.teamB.name : "?", "hub-logo--md") + "<span>" + esc(m.teamB ? m.teamB.name : m.placeholderB || "TBD") + "</span></div></div>" +
-      '<p class="hub-md-meta">' + [live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : "", esc(m.formatLabel || ""), m.status === "forfeit" ? "Forfeit" : "", localWhen(m) ? esc(localWhen(m) + (m.scheduledAt && ZONE ? " " + ZONE : "")) : ""].filter(Boolean).join(" · ") + "</p>" +
+      '<p class="hub-md-meta">' + [live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : "", esc(m.formatLabel || ""), m.status === "forfeit" ? (m.noShow ? "No show" : "Forfeit") : "", localWhen(m) ? esc(localWhen(m) + (m.scheduledAt && ZONE ? " " + ZONE : "")) : ""].filter(Boolean).join(" · ") + "</p>" +
       (games.length ? '<table class="hub-table hub-table--games"><thead><tr><th scope="col">Game</th><th scope="col" class="num">' + gameHead(m.teamA, m.placeholderA) + '</th><th scope="col" class="num">' + gameHead(m.teamB, m.placeholderB) + '</th><th><span class="sr-only">Overtime</span></th></tr></thead><tbody>' +
         games.map(function (g) {
           return "<tr><td>Game " + esc(g.number) + '</td><td class="num' + (g.winner === "a" ? " is-win" : "") + '">' + esc(g.a) + '</td><td class="num' + (g.winner === "b" ? " is-win" : "") + '">' + esc(g.b) + "</td><td>" + (g.overtime ? '<span class="hub-chip">OT</span>' : "") + "</td></tr>";
