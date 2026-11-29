@@ -16,7 +16,7 @@
 
   var BASE = "/hub";
   var ORG_KEY = "mathatised-esports";
-  var RESERVED = ["teams", "players", ORG_KEY, "e"];
+  var RESERVED = ["teams", "players", "tournaments", "rankings", ORG_KEY, "e"];
 
   /* ------------------------------------------------------------- helpers */
   function esc(s) {
@@ -46,6 +46,24 @@
     return x.d + " " + MONTHS[x.m] + " " + x.y + " – " + y.d + " " + MONTHS[y.m] + " " + y.y;
   }
   function shortDate(iso) { var x = parts(iso); return x ? x.d + " " + MONTHS[x.m] + " " + x.y : "—"; }
+  /* Match times in the visitor's own time zone (the tool sends an exact moment, scheduledAt). */
+  function localWhen(m) {
+    var d = m.scheduledAt ? new Date(m.scheduledAt) : null;
+    if (!d || isNaN(d)) return m.scheduledTime ? m.scheduledDate + " · " + m.scheduledTime + (m.scheduledZone ? " " + m.scheduledZone : "") : "";
+    var t; try { t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { t = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+    return d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear() + " · " + t;
+  }
+  var ZONE = (function () {
+    try {
+      var p = new Intl.DateTimeFormat([], { timeZoneName: "short" }).formatToParts(new Date()).filter(function (x) { return x.type === "timeZoneName"; })[0];
+      return p ? p.value : "";
+    } catch (e) { return ""; }
+  })();
+  /* The note above a list of matches: times are shown in your own time zone */
+  function timesNote(ev) {
+    var any = ev.matches.some(function (m) { return m.scheduledAt; });
+    return any ? "Times are in your time zone" + (ZONE ? " (" + ZONE + ")" : "") : (ev.doc.timesIn || "");
+  }
   function initials(name) {
     var w = String(name || "?").replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/);
     return ((w[0] || "?").charAt(0) + (w[1] ? w[1].charAt(0) : "")).toUpperCase();
@@ -83,7 +101,7 @@
       });
       return Promise.all(need.map(function (s) {
         return getJSON("/api/event?id=" + encodeURIComponent(s.id)).then(function (d) { if (d && d.event) state.docs[s.id] = d; }).catch(function () {});
-      })).then(function () { state.status = "ok"; });
+      })).then(function () { state.status = "ok"; state.fetchedAt = Date.now(); });
     }).catch(function () {
       if (first || !state.model) state.status = "offline";
     }).then(function () {
@@ -448,8 +466,16 @@
       rows.push(r);
     });
     rows.sort(function (a, b) { return cmpRows(a, b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
-    rows.forEach(function (r, i) { var p = rows[i - 1]; r.rank = p && !cmpRows(p, r) ? p.rank : i + 1; });
+    return placeRows(rows, function (a, b) { return !cmpRows(a, b); });
+  }
+  /* Places with ties and no gaps: 1, 1, 2, 2, 3. Tied rows get r.tied. */
+  function placeRows(rows, same) {
+    rows.forEach(function (r, i) { var p = rows[i - 1]; r.rank = !p ? 1 : same(p, r) ? p.rank : p.rank + 1; r.tied = false; });
+    rows.forEach(function (r, i) { if (rows[i + 1] && rows[i + 1].rank === r.rank) r.tied = rows[i + 1].tied = true; });
     return rows;
+  }
+  function rankCell(r) {
+    return '<td class="num hub-rank-n"' + (r.tied ? ' title="Tied for ' + ordinal(r.rank) + '"' : "") + ">" + r.rank + (r.tied ? '<span class="hub-tied">tied</span>' : "") + "</td>";
   }
   /* Rank before the most recent tournament in the table, for the up/down arrows. */
   function previousRanks(model, kind, events) {
@@ -557,8 +583,7 @@
   }
   function sortRated(rows) {
     rows.sort(function (a, b) { return Math.round(b.r) - Math.round(a.r) || b.n - a.n || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
-    rows.forEach(function (r, i) { var p = rows[i - 1]; r.rank = p && Math.round(p.r) === Math.round(r.r) ? p.rank : i + 1; });
-    return rows;
+    return placeRows(rows, function (a, b) { return Math.round(a.r) === Math.round(b.r); });
   }
   /* Rating table for one format. A team's rating is where it stood after its
      latest tournament in that format. */
@@ -617,15 +642,32 @@
       return '<a href="' + it[2] + '"' + (on ? ' aria-current="true" class="is-active"' : "") + ">" + esc(it[1]) + "</a>";
     }).join("") + "</div>";
   }
-  function rankTabs(active, months) {
-    var tabs = BOARDS.map(function (b) { return [b.key, b.name, rankHref(b.key, "players", months)]; });
-    if (RATING_ON) tabs.push(["rating", "Elo rating", BASE + "/rankings/rating"]);
-    if (AWARDS_ON) tabs.push(["awards", "Monthly awards", BASE + "/rankings/awards"]);
-    return '<div class="hub-tabbar"><div class="container"><nav class="hub-tabs" aria-label="Rankings"><ul>' + tabs.map(function (t) {
-      var on = t[0] === active;
-      return '<li><a href="' + t[2] + '"' + (on ? ' aria-current="page" class="is-active"' : "") + ">" + esc(t[1]) + "</a></li>";
-    }).join("") + "</ul></nav></div></div>";
+  /* A dropdown whose options are pages (wired by wireNavSelects after each render). */
+  function navSelect(label, items, active) {
+    return '<label class="hub-pick"><span>' + esc(label) + '</span><select data-nav>' + items.map(function (it) {
+      return '<option value="' + esc(it[2]) + '"' + (it[0] === active ? " selected" : "") + ">" + esc(it[1]) + "</option>";
+    }).join("") + "</select></label>";
   }
+  function wireNavSelects() {
+    Array.prototype.forEach.call(document.querySelectorAll("select[data-nav]"), function (s) {
+      s.addEventListener("change", function () { if (s.value) go(s.value); });
+    });
+  }
+  /* The format with the most rated series opens first. */
+  function defaultFormat(model) {
+    var F = ratingOf(model).fmt;
+    return ratedFormats(model).sort(function (a, b) { return F[b].series - F[a].series; })[0] || "";
+  }
+  function rateLink(model, kind) {
+    var f = defaultFormat(model);
+    return f ? ratingHref(f, f === "1v1" ? "players" : kind) : BASE + "/rankings/rating";
+  }
+  /* "Points | Rating" switch at the top of every rankings page */
+  function rankMode(model, mode, kind) {
+    if (!RATING_ON) return "";
+    return seg("Ranking type", [["points", "Points", rankHref(BOARDS[0].key, kind, DEF_MONTHS)], ["rating", "Rating", rateLink(model, kind)]], mode);
+  }
+  function rankHead(lead) { return subnav("rankings") + head({ compact: true, title: "Rankings", lead: lead }); }
   function whoLink(model, kind, r, cls) {
     var x = r.x, isTeam = kind === "teams";
     var inner = logo(isTeam ? x.logo : x.photo, x.name, "hub-logo--sm" + (isTeam ? "" : " hub-avatar")) + '<span class="hub-team-name">' + esc(x.name) + "</span>";
@@ -648,7 +690,7 @@
     var was = prev.map[r.key];
     if (was == null) return r.results[0] && r.results[0].ev === prev.ev ? '<span class="hub-mv hub-mv--new">New</span>' : "";
     var d = was - r.rank;
-    if (!d) return '<span class="hub-mv" aria-label="No change">–</span>';
+    if (!d) return '<span class="sr-only">No change</span>';
     return '<span class="hub-mv hub-mv--' + (d > 0 ? "up" : "down") + '" aria-label="' + (d > 0 ? "Up " : "Down ") + Math.abs(d) + '">' + (d > 0 ? "▲" : "▼") + Math.abs(d) + "</span>";
   }
   function rankTable(model, kind, rows, prev, opts) {
@@ -657,30 +699,113 @@
     var isTeam = kind === "teams";
     return '<div class="hub-table-wrap"><table class="hub-table hub-table--rank"><thead><tr><th scope="col" class="num">#</th>' + (prev ? '<th scope="col" class="hub-col-opt"><span class="sr-only">Change</span></th>' : "") +
       '<th scope="col">' + (isTeam ? "Team" : "Player") + '</th><th scope="col" class="num">Points</th><th scope="col" class="num hub-col-opt">Events</th><th scope="col" class="num">Titles</th><th scope="col" class="hub-col-opt">Best</th><th scope="col" class="hub-col-form">Recent results</th></tr></thead><tbody>' +
-      rows.slice(0, opts.limit || rows.length).map(function (r) {
+      rows.slice(0, opts.limit || rows.length).map(function (r, i) {
         var sub = !isTeam && r.x.latestTeam ? '<span class="hub-rank-sub">' + esc(r.x.latestTeam.team.name) + "</span>" : "";
-        return '<tr class="' + (r.rank <= 3 ? "hub-rank-top hub-rank-top--" + r.rank : "") + '"><td class="num hub-rank-n">' + r.rank + "</td>" + (prev ? '<td class="hub-col-opt">' + moveCell(prev, r) + "</td>" : "") +
-          '<th scope="row">' + whoLink(model, kind, r) + sub + '</th><td class="num hub-rank-pts">' + fmtPts(r.pts) + '</td><td class="num hub-col-opt">' + r.events + '</td><td class="num">' + (r.titles ? icon("trophy") + " " + r.titles : '<span class="hub-muted">0</span>') +
+        return '<tr class="' + (r.rank <= 3 ? "hub-rank-top hub-rank-top--" + r.rank : "") + '"' + rowName(r) + moreAttr(i) + ">" + rankCell(r) + (prev ? '<td class="hub-col-opt">' + moveCell(prev, r) + "</td>" : "") +
+          '<th scope="row">' + whoLink(model, kind, r) + sub + '</th><td class="num hub-rank-pts">' + ptsButton(r) + '</td><td class="num hub-col-opt">' + r.events + '</td><td class="num">' + (r.titles ? icon("trophy") + " " + r.titles : '<span class="hub-muted">0</span>') +
           '</td><td class="hub-col-opt">' + (r.best ? esc(ordinal(r.best)) : "—") + '</td><td class="hub-col-form">' + r.results.slice(0, 5).map(formChip).join("") + "</td></tr>";
-      }).join("") + "</tbody></table></div>";
+      }).join("") + "</tbody></table></div>" + moreButton(rows.length, isTeam ? "teams" : "players");
   }
-  function rulesBox() {
-    var spans = PTS.map(function (r, i) {
+  /* Long tables show the top SHOW_N rows first, with a "Show all" button. */
+  var SHOW_N = 50, showAll = false;
+  /* ---- "Find a player/team" box above a rankings table ---- */
+  var rankQ = "";
+  function rowName(r) { return ' data-name="' + esc(norm([r.name].concat(Object.keys(r.x.names || {})).join(" | "))) + '"'; }
+  function findNone() { return '<p class="hub-empty" id="hub-rank-none" hidden>No one by that name in this table.</p>'; }
+  function rankFind(kind) {
+    var what = kind === "teams" ? "team" : "player";
+    return '<label class="hub-search hub-rank-find">' + icon("search") + '<span class="sr-only">Find a ' + what + ' in this table</span><input type="search" id="hub-rank-q" placeholder="Find a ' + what + '…" autocomplete="off" spellcheck="false"></label>';
+  }
+  function wireRankFind() {
+    var input = document.getElementById("hub-rank-q");
+    if (!input) return;
+    var rows = Array.prototype.slice.call(document.querySelectorAll(".hub-table--rank tbody tr")), none = document.getElementById("hub-rank-none");
+    function apply() {
+      rankQ = input.value;
+      var q = norm(rankQ).trim(), n = 0;
+      rows.forEach(function (tr) {
+        var ok = q ? tr.getAttribute("data-name").indexOf(q) > -1 : !tr.hasAttribute("data-more");
+        tr.hidden = !ok; if (ok) n++;
+      });
+      var more = document.querySelector("[data-showall]");
+      if (more) more.parentNode.hidden = !!q;
+      if (none) none.hidden = !q || n > 0;
+    }
+    input.value = rankQ;
+    input.addEventListener("input", apply);
+    if (rankQ) apply();
+  }
+  function moreAttr(i) { return !showAll && i >= SHOW_N ? " hidden data-more" : ""; }
+  function moreButton(n, what) {
+    return !showAll && n > SHOW_N ? '<p class="hub-showall-wrap"><button type="button" class="btn btn-outline hub-showall" data-showall>Show all ' + n + " " + esc(what) + "</button></p>" : "";
+  }
+  /* ---- "How did they get these points?" (tap a points number) ---- */
+  var ptsView = null; /* { label, byKey } for the page on screen */
+  function ptsButton(r) {
+    return '<button type="button" class="hub-pts-btn" data-pts="' + esc(r.key) + '" aria-label="' + esc(fmtPts(r.pts) + " points: see how " + r.name + " got them") + '">' + fmtPts(r.pts) + "</button>";
+  }
+  /* One result as steps with a running total: [what, total so far] */
+  function ptsSteps(res) {
+    var p = res.place, sz = sizeFactor(res.ev), f = res.factor || 1;
+    var bonus = res.share ? (res.bonus || 0) / res.share : 0;
+    var v = p ? placePoints(p.from) : 0, steps = [[p ? rankLabel(p.from, p.to) + " place" : "No final place", v]];
+    if (sz !== 1) { v *= sz; steps.push([res.ev.teamCount + (res.ev.solo ? " players" : " teams") + ": ×" + fmtPts(sz), v]); }
+    if (Math.abs(f - 1) >= 0.005) { v *= f; steps.push([(f > 1 ? "Stronger teams than usual" : "Weaker teams than usual") + ": ×" + f.toFixed(2), v]); }
+    if (bonus >= 0.05) { v += bonus; steps.push(["Series wins bonus: +" + fmtPts(bonus), v]); }
+    if (res.share < 1) { v *= res.share; steps.push(["Substitute: " + (res.share === 0.5 ? "half" : "×" + fmtPts(res.share)), v]); }
+    return steps;
+  }
+  function ptsDetail(r, evId) {
+    var list = evId ? r.results.filter(function (x) { return x.ev.id === evId; }) : r.results;
+    if (!list.length) list = r.results;
+    var one = evId && list.length === 1, total = one ? list[0].pts : r.pts;
+    return '<div class="hub-dialog-inner"><div class="hub-dialog-head"><p class="hub-dialog-sub">' + esc(ptsView.label) + "</p>" +
+      '<h2 id="hub-match-title">How ' + esc(r.name) + " got " + fmtPts(total) + " points" + (one ? " at " + esc(list[0].ev.name) : "") + "</h2>" +
+      '<button type="button" class="icon-btn hub-dialog-close" aria-label="Close" data-close>' + icon("close") + "</button></div>" +
+      '<ul class="hub-pb">' + list.map(function (res) {
+        return '<li><div class="hub-pb-head"><a href="' + res.ev.url + '" data-close>' + esc(res.ev.name) + "</a><b>" + fmtPts(res.pts) + "</b></div>" +
+          '<ol class="hub-pb-steps">' + ptsSteps(res).map(function (s) { return "<li><span>" + esc(s[0]) + "</span><span>" + fmtPts(s[1]) + "</span></li>"; }).join("") + "</ol></li>";
+      }).join("") + "</ul>" +
+      (one ? "" : '<p class="hub-pb-total"><span>Total</span><b>' + fmtPts(total) + " points</b></p>") +
+      '<p class="hub-small"><a href="' + BASE + '/rankings#how" data-close>How points work</a></p></div>';
+  }
+  function openPts(key, evId) {
+    var r = ptsView && has(ptsView.byKey, key) ? ptsView.byKey[key] : null;
+    if (!r || !dialog) return;
+    openMatchId = null;
+    dialog.innerHTML = ptsDetail(r, evId);
+    if (!dialog.open) { if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", ""); }
+  }
+
+  /* ---- plain-English explanations under the tables ---- */
+  function placeList() {
+    return '<ul class="hub-pts">' + PTS.map(function (r, i) {
       var next = PTS[i + 1], label = next ? (next[0] - 1 > r[0] ? ordinal(r[0]) + "–" + ordinal(next[0] - 1) : ordinal(r[0])) : ordinal(r[0]) + " and below";
       return "<li><span>" + esc(label) + "</span><b>" + fmtPts(r[1]) + "</b></li>";
-    }).join("");
-    var big = BIG.map(function (r, i) { var next = BIG[i + 1]; return (next ? r[0] + "–" + (next[0] - 1) : r[0] + "+") + " teams: ×" + fmtPts(r[1]); }).join(" · ");
-    return '<section class="hub-section hub-rules" aria-labelledby="hub-rules"><h2 id="hub-rules">How the points work</h2><div class="hub-rules-grid">' +
-      '<div><h3>Points for each place</h3><ul class="hub-pts">' + spans + "</ul></div>" +
-      "<div><h3>The rules</h3><ul class=\"hub-rule-list\">" +
-      "<li>Only finished tournaments count. Results come straight from the tournament tool.</li>" +
-      (big ? "<li>Bigger tournaments are worth more. " + esc(big) + ". Up to " + (BIG[0][0] - 1) + " teams: normal points.</li>" : "") +
-      (ELO_POINTS ? "<li>Stronger fields are worth more. The place points are multiplied by the field strength: ×1 for an average field, up to ×" + fmtPts(F_MAX) + " for the strongest and down to ×" + fmtPts(F_MIN) + " for the weakest. It's based on the teams' <a href=\"" + BASE + "/rankings/rating\">Elo ratings</a> going into the tournament.</li>" +
-        "<li>Every series win adds an upset bonus of up to " + fmtPts(UPSET) + " points: about " + fmtPts(UPSET / 2) + " for beating an equal team, close to " + fmtPts(UPSET) + " for beating a much stronger one, and almost nothing for beating a much weaker one. Forfeit wins count too.</li>" : "") +
-      "<li>Every starting player gets their team's points. Substitutes get " + (SUB === 0.5 ? "half" : Math.round(SUB * 100) + "%") + ", or nothing if marked as \"did not play\".</li>" +
-      "<li>1v1 results count for players only.</li>" +
-      "<li>Equal points: more titles first, then the better best finish, then whoever scored more recently.</li>" +
-      "</ul></div></div></section>";
+    }).join("") + "</ul>";
+  }
+  function exampleBox(title, lines, total) {
+    return '<div class="hub-example"><p class="hub-example-title">' + esc(title) + '</p><ol class="hub-pb-steps">' +
+      lines.map(function (l) { return "<li><span>" + esc(l[0]) + "</span><span>" + esc(l[1]) + "</span></li>"; }).join("") + "</ol>" +
+      (total ? '<p class="hub-pb-total"><span>' + esc(total[0]) + "</span><b>" + esc(total[1]) + "</b></p>" : "") + "</div>";
+  }
+  function rulesBox() {
+    var big = BIG.map(function (r, i) { var next = BIG[i + 1]; return (next ? r[0] + "–" + (next[0] - 1) : r[0] + " or more") + " teams ×" + fmtPts(r[1]); }).join(", ");
+    /* Example worked out with the real settings: 1st of 20 teams, a slightly strong field, 5 series won */
+    var n = 20, v = placePoints(1), sz = lookup(BIG, n, 1), ex = [["1st place", fmtPts(v)]];
+    if (sz !== 1) { v *= sz; ex.push([n + " teams: ×" + fmtPts(sz), fmtPts(v)]); }
+    if (ELO_POINTS) { v *= 1.1; ex.push(["Stronger teams than usual: ×1.1", fmtPts(v)]); v += 25; ex.push(["Won 5 series: +25 bonus", fmtPts(v)]); }
+    return '<section class="hub-section hub-rules" id="how" aria-labelledby="hub-rules"><h2 id="hub-rules">How points work</h2><div class="hub-rules-grid hub-rules-grid--3">' +
+      "<div><h3>Points for each place</h3>" + placeList() + "</div>" +
+      '<div><h3>What changes them</h3><ul class="hub-steps">' +
+      (big ? "<li><b>Bigger tournaments:</b> " + esc(big) + ".</li>" : "") +
+      (ELO_POINTS ? "<li><b>Tougher tournaments:</b> stronger teams than usual means more points (up to ×" + Math.round(F_MAX * 100) / 100 + "), weaker teams means fewer (down to ×" + Math.round(F_MIN * 100) / 100 + ").</li>" +
+        "<li><b>Series wins:</b> every series you win adds up to " + fmtPts(UPSET) + " bonus points. Beating a stronger team gives the most.</li>" : "") +
+      "<li><b>Substitutes</b> get " + (SUB === 0.5 ? "half" : Math.round(SUB * 100) + "%") + " of their team's points.</li>" +
+      "</ul></div>" +
+      "<div>" + exampleBox("Example", ex, ["Total", fmtPts(v) + " points"]) +
+      '<p class="hub-muted hub-small">Tap any points number in the table to see how it was worked out.</p></div>' +
+      "</div></section>";
   }
 
   function pageRankings(model, b, kind, months) {
@@ -691,15 +816,19 @@
     var rows = computeRanking(model, kind, events);
     var prev = previousRanks(model, kind, events);
     var pending = model.events.filter(function (e) { return e.phase !== "past" && inBoard(e, b); });
-    var html = subnav("rankings") + head({ crumbs: [{ label: "Rankings", href: BASE + "/rankings" }, { label: b.name }], eyebrow: "Rankings", title: b.name + " rankings", lead: esc(b.about || "") }) + rankTabs(b.key, months);
-    html += '<div class="container hub-body"><div class="hub-filters hub-rank-controls">' +
+    ptsView = { label: b.name + " ranking · " + windowLabel(months), byKey: {} };
+    rows.forEach(function (r) { ptsView.byKey[r.key] = r; });
+    var html = rankHead('Points for every tournament result. Tap a points number to see how it adds up, or read <a href="' + esc(rankHref(b.key, kind, months)) + '#how">how points work</a>.');
+    html += '<div class="container hub-body"><div class="hub-filters hub-rank-controls">' + rankMode(model, "points", kind) +
       (soloOnly ? "" : seg("Players or teams", [["players", "Players", rankHref(b.key, "players", months)], ["teams", "Teams", rankHref(b.key, "teams", months)]], kind)) +
-      (WINDOWS.length > 1 ? seg("Time window", WINDOWS.map(function (m) { return [m, windowLabel(m), rankHref(b.key, kind, m)]; }), months) : "") +
-      '<span class="hub-muted hub-small">' + esc(plural(events.length, "tournament")) + (months ? " in the last " + months + " months" : "") + "</span></div>";
+      (BOARDS.length > 1 ? navSelect("Tournaments", BOARDS.map(function (x) { return [x.key, x.name, rankHref(x.key, x.format === "1v1" ? "players" : kind, months)]; }), b.key) : "") +
+      (WINDOWS.length > 1 ? navSelect("Time", WINDOWS.map(function (m) { return [m, windowLabel(m), rankHref(b.key, kind, m)]; }), months) : "") +
+      (rows.length > 10 ? rankFind(kind) : "") +
+      '<span class="hub-muted hub-small hub-rank-count">' + esc(plural(events.length, "tournament")) + "</span></div>";
     if (pending.length) html += '<p class="hub-note">' + icon("clock") + "<span>" + pending.map(function (e) { return '<a href="' + e.url + '">' + esc(e.name) + "</a>"; }).join(", ") +
-      (pending.length === 1 ? " is" : " are") + (pending.some(function (e) { return e.phase === "live"; }) ? " being played now" : " coming up") + ". Points are added as soon as " + (pending.length === 1 ? "it finishes" : "each one finishes") + ".</span></p>";
-    html += rows.length ? rankTable(model, kind, rows, prev) : '<p class="hub-empty">No finished tournaments here yet' + (months ? " in this time window" : "") + ".</p>";
-    if (prev && rows.length) html += '<p class="hub-muted hub-small hub-rank-foot">Arrows show the change since before ' + esc(prev.ev.name) + ". Hover over a result to see its points.</p>";
+      (pending.length === 1 ? " is" : " are") + (pending.some(function (e) { return e.phase === "live"; }) ? " being played now" : " coming up") + ". " + (pending.length === 1 ? "Its" : "Their") + " points are added when " + (pending.length === 1 ? "it ends" : "each one ends") + ".</span></p>";
+    html += rows.length ? rankTable(model, kind, rows, prev) + findNone() : '<p class="hub-empty">No finished tournaments here yet' + (months ? " in this time window" : "") + ".</p>";
+    if (prev && rows.length) html += '<p class="hub-muted hub-small hub-rank-foot">▲▼ Change since before ' + esc(prev.ev.name) + ".</p>";
     html += rulesBox() + "</div>";
     return html;
   }
@@ -707,45 +836,51 @@
   /* Elo rating table: /hub/rankings/rating/<format>/<players|teams> */
   function ratingHref(f, kind) { return BASE + "/rankings/rating/" + f + "/" + kind; }
   function ratingRules() {
-    return '<section class="hub-section hub-rules" aria-labelledby="hub-rate-rules"><h2 id="hub-rate-rules">How the rating works</h2><div class="hub-rules-grid hub-rules-grid--one"><ul class="hub-rule-list">' +
-      "<li>The Elo rating measures skill from who you beat and who you lose to, series by series. Every player starts at " + R0 + ".</li>" +
-      "<li>Winning a series raises your rating and losing lowers it. Beating a stronger opponent gains more than beating a weaker one, and losing to a weaker opponent costs more.</li>" +
-      "<li>Each format has its own rating: 1v1, 2v2 and 3v3 are rated separately.</li>" +
-      "<li>A team's rating is the average of its starting players' ratings. Substitutes keep their rating, because we can't tell which series they played.</li>" +
-      "<li>A rating marked <span class=\"hub-prov\">new</span> is based on fewer than " + E_NEWN + " series, so it moves faster while it settles.</li>" +
-      "<li>Forfeit wins count like any other win. Only finished tournaments count.</li>" +
-      (ELO_POINTS ? '<li>The ratings also feed the <a href="' + BASE + '/rankings">ranking points</a>: tournaments with a stronger field are worth more, and upsets earn bonus points.</li>' : "") +
-      "</ul></div></section>";
+    /* Example with the real settings: a settled player rated R0 */
+    var gain = function (opp, won) { return fmtDelta(EK * ((won ? 1 : 0) - winChance(R0, opp))); };
+    return '<section class="hub-section hub-rules" id="how" aria-labelledby="hub-rate-rules"><h2 id="hub-rate-rules">How the rating works</h2><div class="hub-rules-grid">' +
+      '<ul class="hub-steps">' +
+      "<li><b>Everyone starts at " + R0 + ".</b></li>" +
+      "<li><b>Win a series and your rating goes up.</b> Lose one and it goes down.</li>" +
+      "<li><b>Beating a stronger opponent gives more.</b> Losing to a weaker one costs more.</li>" +
+      "<li><b>1v1, 2v2 and 3v3 each have their own rating.</b> A team's rating is the average of its players' ratings.</li>" +
+      '<li><span class="hub-prov">new</span> means fewer than ' + E_NEWN + " series played, so the rating is still settling.</li>" +
+      "</ul>" +
+      exampleBox("Example: you're rated " + R0, [
+        ["You beat someone rated " + (R0 + 100), gain(R0 + 100, true)],
+        ["You beat someone rated " + (R0 - 100), gain(R0 - 100, true)],
+        ["You lose to someone rated " + (R0 - 100), gain(R0 - 100, false)]
+      ]) +
+      "</div></section>";
   }
   function pageRating(model, f, kind) {
     var fmts = ratedFormats(model);
-    if (!f) f = fmts.slice().sort(function (a, b) { return ratingOf(model).fmt[b].series - ratingOf(model).fmt[a].series; })[0] || "3v3";
+    if (!f) f = defaultFormat(model) || "3v3";
     var solo = f === "1v1";
     if (solo) kind = "players";
-    setTitle(f + " Elo rating", "Mathatised Esports " + f + " Elo rating for " + kind + ": a skill rating from every series played.");
+    setTitle(f + " rating", "Mathatised Esports " + f + " skill rating for " + kind + ": it goes up with every series won and down with every series lost.");
     var rows = ratingRows(model, kind, f), isTeam = kind === "teams";
     var F = ratingOf(model).fmt[f];
-    var html = subnav("rankings") + head({ crumbs: [{ label: "Rankings", href: BASE + "/rankings" }, { label: "Elo rating" }], eyebrow: "Rankings", title: "Elo rating",
-      lead: "A skill rating from every series played at Mathatised tournaments. Win and it goes up, lose and it goes down, by more or less depending on how strong the opponent was." }) + rankTabs("rating", DEF_MONTHS);
-    html += '<div class="container hub-body"><div class="hub-filters hub-rank-controls">' +
-      (fmts.length ? seg("Format", fmts.map(function (x) { return [x, x, ratingHref(x, x === "1v1" ? "players" : kind)]; }), f) : "") +
+    var html = rankHead('A skill rating. It goes up when you win a series and down when you lose one. <a href="' + esc(ratingHref(f, kind)) + '#how">How the rating works</a>.');
+    html += '<div class="container hub-body"><div class="hub-filters hub-rank-controls">' + rankMode(model, "rating", kind) +
       (solo ? "" : seg("Players or teams", [["players", "Players", ratingHref(f, "players")], ["teams", "Teams", ratingHref(f, "teams")]], kind)) +
-      (F ? '<span class="hub-muted hub-small">' + esc(plural(F.series, "series", "series")) + " rated</span>" : "") + "</div>";
+      (fmts.length > 1 ? navSelect("Format", fmts.map(function (x) { return [x, x, ratingHref(x, x === "1v1" ? "players" : kind)]; }), f) : "") +
+      (rows.length > 10 ? rankFind(kind) : "") +
+      (F ? '<span class="hub-muted hub-small hub-rank-count">' + esc(plural(F.series, "series", "series")) + " played</span>" : "") + "</div>";
     html += rows.length ? '<div class="hub-table-wrap"><table class="hub-table hub-table--rank hub-table--rate"><thead><tr><th scope="col" class="num">#</th><th scope="col">' + (isTeam ? "Team" : "Player") +
-      '</th><th scope="col" class="num">Rating</th><th scope="col" class="num hub-col-opt">Last event</th><th scope="col" class="num">Series</th><th scope="col" class="num hub-col-opt">Peak</th><th scope="col" class="hub-col-opt">Last played</th></tr></thead><tbody>' +
-      rows.map(function (r) {
+      '</th><th scope="col" class="num">Rating</th><th scope="col" class="num hub-col-opt" title="Change at their latest tournament">Last change</th><th scope="col" class="num">Series won–lost</th><th scope="col" class="num hub-col-opt">Best</th><th scope="col" class="hub-col-opt">Last played</th></tr></thead><tbody>' +
+      rows.map(function (r, i) {
         var lastH = r.hist[r.hist.length - 1], d = lastH ? lastH.r - lastH.from : 0;
         /* a player's team at their latest tournament in this format */
         var te = !isTeam && !solo && lastH ? r.x.entries.filter(function (e) { return e.ev === lastH.ev && e.teamKey; })[0] : null;
         var sub = te ? '<span class="hub-rank-sub">' + esc(te.team.name) + "</span>" : "";
-        return '<tr class="' + (r.rank <= 3 ? "hub-rank-top hub-rank-top--" + r.rank : "") + '"><td class="num hub-rank-n">' + r.rank + '</td><th scope="row">' + whoLink(model, kind, r) + sub +
+        return '<tr class="' + (r.rank <= 3 ? "hub-rank-top hub-rank-top--" + r.rank : "") + '"' + rowName(r) + moreAttr(i) + ">" + rankCell(r) + '<th scope="row">' + whoLink(model, kind, r) + sub +
           '</th><td class="num hub-rank-pts">' + fmtRating(r.r) + (r.n < E_NEWN ? ' <span class="hub-prov" title="Fewer than ' + E_NEWN + ' series: still settling">new</span>' : "") +
           '</td><td class="num hub-col-opt">' + (lastH ? '<span class="hub-mv' + (Math.round(d) > 0 ? " hub-mv--up" : Math.round(d) < 0 ? " hub-mv--down" : "") + '" title="' + esc(lastH.ev.name) + '">' + fmtDelta(d) + "</span>" : "") +
           '</td><td class="num nowrap">' + r.w + "–" + r.l + (r.d ? "–" + r.d : "") + '</td><td class="num hub-col-opt">' + (r.peak != null ? fmtRating(r.peak) : "—") +
           '</td><td class="hub-col-opt nowrap">' + esc(shortDate(r.last)) + "</td></tr>";
-      }).join("") + "</tbody></table></div>" +
-      '<p class="hub-muted hub-small hub-rank-foot">Series: wins–losses. Last event: the change at their most recent ' + esc(f) + " tournament.</p>"
-      : '<p class="hub-empty">No rated ' + esc(f) + " series yet.</p>";
+      }).join("") + "</tbody></table></div>" + moreButton(rows.length, isTeam ? "teams" : "players") + findNone()
+      : '<p class="hub-empty">No ' + esc(f) + " series played yet.</p>";
     html += ratingRules() + "</div>";
     return html;
   }
@@ -781,17 +916,18 @@
   }
   /* Infobox rows + chart section for a player's or team's ratings */
   function ratingBlocks(model, kind, key) {
-    var rows = [], charts = "", evRate = {};
-    if (!RATING_ON) return { rows: rows, charts: charts, evRate: evRate };
+    var rows = [], charts = "", evRate = {}, glance = [];
+    if (!RATING_ON) return { rows: rows, charts: charts, evRate: evRate, glance: glance };
     ratedFormats(model).forEach(function (f) {
       if (kind === "teams" && f === "1v1") return;
       var all = ratingRows(model, kind, f), r = has(all.byKey, key) ? all.byKey[key] : null;
       if (!r) return;
-      rows.push([f + " rating", '<a href="' + ratingHref(f, kind) + '">' + fmtRating(r.r) + "</a> · #" + r.rank + " of " + all.length + (r.n < E_NEWN ? ' <span class="hub-prov">new</span>' : "")]);
+      glance.push([f + " rating", '<a href="' + ratingHref(f, kind) + '">' + fmtRating(r.r) + "</a>", "#" + r.rank + (r.tied ? " (tied)" : "") + (r.n < E_NEWN ? ' · <span class="hub-prov">new</span>' : "")]);
+      rows.push([f + " rating", '<a href="' + ratingHref(f, kind) + '">' + fmtRating(r.r) + "</a> · #" + r.rank + (r.tied ? " (tied)" : "") + (r.n < E_NEWN ? ' <span class="hub-prov">new</span>' : "")]);
       charts += ratingChart(r.hist, f + " rating");
       r.hist.forEach(function (h) { evRate[h.ev.id] = h; });
     });
-    return { rows: rows, charts: charts ? '<section class="hub-section"><h2>Elo rating</h2><div class="hub-charts">' + charts + '</div><p class="hub-muted hub-small">Each dot is a tournament. The Rating column in the results above shows the rating after each one. <a href="' + BASE + '/rankings/rating">How the rating works</a></p></section>' : "", evRate: evRate };
+    return { glance: glance, rows: rows, charts: charts ? '<section class="hub-section"><h2>Elo rating</h2><div class="hub-charts">' + charts + '</div><p class="hub-muted hub-small">Each dot is a tournament. <a href="' + rateLink(model, kind) + '#how">How the rating works</a></p></section>' : "", evRate: evRate };
   }
   function rateCell(h) {
     if (!h) return '<span class="hub-muted">—</span>';
@@ -831,8 +967,8 @@
     }
     var consistent = function (a, b) { return a.avg - b.avg || b.events - a.events || Math.round(b.pts * 10) - Math.round(a.pts * 10); };
     var keys = Object.keys(byMonth).sort().reverse();
-    var html = subnav("rankings") + head({ crumbs: [{ label: "Rankings", href: BASE + "/rankings" }, { label: "Monthly awards" }], eyebrow: "Rankings", title: "Monthly awards",
-      lead: "Every month is one MECS cycle: the Middle East, APAC and EU Regionals, then the Showdown. These awards go to the standout players and teams of each cycle." }) + rankTabs("awards", DEF_MONTHS);
+    var html = subnav("rankings") + head({ crumbs: [{ label: "Rankings", href: BASE + "/rankings" }, { label: "Monthly awards" }], title: "Monthly awards",
+      lead: "Every month is one MECS cycle: the Middle East, APAC and EU Regionals, then the Showdown. These awards go to the standout players and teams of each cycle." });
     html += '<div class="container hub-body">';
     if (!keys.length) html += '<p class="hub-empty">The first monthly awards appear after the first cycle is played.</p>';
     keys.forEach(function (k) {
@@ -902,7 +1038,15 @@
       }
     }
     var mb = e.target.closest && e.target.closest("[data-match]");
-    if (mb) { e.preventDefault(); openMatch(mb.getAttribute("data-match")); }
+    if (mb) { e.preventDefault(); openMatch(mb.getAttribute("data-match")); return; }
+    var pb = e.target.closest && e.target.closest("[data-pts]");
+    if (pb) { e.preventDefault(); openPts(pb.getAttribute("data-pts"), pb.getAttribute("data-ev")); return; }
+    var sa = e.target.closest && e.target.closest("[data-showall]");
+    if (sa) {
+      showAll = true;
+      Array.prototype.forEach.call(document.querySelectorAll("tr[data-more]"), function (tr) { tr.hidden = false; tr.removeAttribute("data-more"); });
+      sa.parentNode.removeChild(sa);
+    }
   });
   window.addEventListener("popstate", function () { render(true); });
 
@@ -917,7 +1061,10 @@
     if (desc) { var m = document.querySelector('meta[name="description"]'); if (m) m.setAttribute("content", desc); }
   }
 
+  /* Only deeper pages (a series, tournament, team or player) get a breadcrumb;
+     the Hub menu already shows where the top-level pages are. */
   function crumbs(list) {
+    if (!list || !list.length) return "";
     return '<nav class="hub-crumbs" aria-label="Breadcrumb"><ol>' +
       [{ label: "Tournament Hub", href: BASE }].concat(list).map(function (c, i, arr) {
         return "<li>" + (c.href && i < arr.length - 1 ? '<a href="' + esc(c.href) + '">' + esc(c.label) + "</a>" : '<span aria-current="page">' + esc(c.label) + "</span>") + "</li>";
@@ -925,19 +1072,105 @@
   }
 
   function subnav(active) {
-    var items = [["", "Overview", BASE], ["tournaments", "Tournaments", BASE + "#all"], ["rankings", "Rankings", BASE + "/rankings"], ["teams", "Teams", BASE + "/teams"], ["players", "Players", BASE + "/players"], [ORG_KEY, "Organizer", BASE + "/" + ORG_KEY]];
-    return '<nav class="hub-subnav" aria-label="Tournament Hub"><div class="container"><ul>' +
+    /* [key, label, short label for phones, address] */
+    var items = [["", "Overview", "Hub", BASE], ["tournaments", "Tournaments", "Events", BASE + "/tournaments"], ["rankings", "Rankings", "Rankings", BASE + "/rankings"], ["teams", "Teams", "Teams", BASE + "/teams"], ["players", "Players", "Players", BASE + "/players"]];
+    return '<nav class="hub-subnav" aria-label="Tournament Hub"><div class="container hub-subnav-row"><ul>' +
       items.map(function (it) {
         var on = it[0] === active;
-        return '<li><a href="' + it[2] + '"' + (on ? ' aria-current="page" class="is-active"' : "") + ">" + it[1] + "</a></li>";
-      }).join("") + "</ul></div></nav>";
+        return '<li><a href="' + it[3] + '" aria-label="' + it[1] + '"' + (on ? ' aria-current="page" class="is-active"' : "") + '><span class="hub-sn-l">' + it[1] + '</span><span class="hub-sn-s">' + it[2] + "</span></a></li>";
+      }).join("") + "</ul>" +
+      '<div class="hub-find" id="hub-find"><button type="button" class="hub-find-btn" id="hub-find-btn" aria-label="Search the Tournament Hub" aria-expanded="false" aria-controls="hub-find-box">' + icon("search") + "</button>" +
+      '<div class="hub-find-box" id="hub-find-box">' + icon("search") + '<label class="sr-only" for="hub-q">Search players, teams and tournaments</label>' +
+      '<input type="search" id="hub-q" placeholder="Search players, teams…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hub-q-list">' +
+      '<ul class="hub-q-list" id="hub-q-list" role="listbox" aria-label="Search results" hidden></ul></div></div></div></nav>';
   }
 
+  /* ---- Hub search: players, teams, tournaments and series in one box ---- */
+  function norm(s) { return String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function findIndex(model) {
+    if (model._find) return model._find;
+    var out = [];
+    Object.keys(model.players).forEach(function (k) {
+      var P = model.players[k];
+      if (isPublic(model, P)) out.push({ t: "Player", o: 0, name: P.name, also: Object.keys(P.names).join(" | "), href: BASE + "/players/" + P.key, img: P.photo, round: true, sub: P.latestTeam ? P.latestTeam.team.name : plural(P.entries.length, "tournament") });
+    });
+    Object.keys(model.teams).forEach(function (k) {
+      var T = model.teams[k];
+      if (isPublic(model, T)) out.push({ t: "Team", o: 1, name: T.name, also: Object.keys(T.names).join(" | "), href: BASE + "/teams/" + T.key, img: T.logo, sub: plural(T.entries.length, "tournament") });
+    });
+    model.events.forEach(function (ev) { out.push({ t: "Tournament", o: 2, name: ev.name, also: ev.toolName || "", href: ev.url, img: ev.logo, sub: dateRange(ev.start, ev.end) }); });
+    model.series.forEach(function (s) { if (s.events.length) out.push({ t: "Series", o: 3, name: s.name, also: "", href: BASE + "/" + s.key, img: null, sub: plural(s.events.length, "edition") }); });
+    out.forEach(function (x) { x.n = norm(x.name); x.a = norm(x.also); });
+    return (model._find = out);
+  }
+  function findMatches(model, q) {
+    q = norm(q).trim();
+    if (!q) return [];
+    var hits = [];
+    findIndex(model).forEach(function (x) {
+      var s = x.n.indexOf(q) === 0 ? 0 : (" " + x.n).indexOf(" " + q) > -1 ? 1 : x.n.indexOf(q) > -1 ? 2 : x.a.indexOf(q) > -1 ? 3 : -1;
+      if (s > -1) hits.push({ x: x, s: s });
+    });
+    hits.sort(function (a, b) { return a.s - b.s || a.x.o - b.x.o || a.x.name.localeCompare(b.x.name, undefined, { sensitivity: "base" }); });
+    return hits.slice(0, 8).map(function (h) { return h.x; });
+  }
+  var findDeferred = false; /* a data refresh waits while someone is typing a search */
+  function findBusy() {
+    var q = document.getElementById("hub-q"), l = document.getElementById("hub-q-list");
+    return !!q && (document.activeElement === q || (!!l && !l.hidden));
+  }
+  function wireFind() {
+    var wrap = document.getElementById("hub-find"), input = document.getElementById("hub-q"), list = document.getElementById("hub-q-list"), btn = document.getElementById("hub-find-btn");
+    if (!input) return;
+    var sel = -1, items = [];
+    function mark() {
+      Array.prototype.forEach.call(list.querySelectorAll('[role="option"]'), function (li, i) { li.classList.toggle("is-sel", i === sel); li.setAttribute("aria-selected", String(i === sel)); });
+      if (sel > -1) input.setAttribute("aria-activedescendant", "hub-q-" + sel); else input.removeAttribute("aria-activedescendant");
+    }
+    function close() { list.hidden = true; input.setAttribute("aria-expanded", "false"); sel = -1; mark(); }
+    function draw() {
+      var q = input.value.trim();
+      items = findMatches(state.model, q);
+      sel = items.length ? 0 : -1;
+      list.innerHTML = !q ? "" : items.length ? items.map(function (x, i) {
+        return '<li role="option" id="hub-q-' + i + '"><a href="' + esc(x.href) + '">' + logo(x.img, x.name, "hub-logo--xs" + (x.round ? " hub-avatar" : "")) +
+          '<span><strong>' + esc(x.name) + '</strong><span class="hub-muted hub-small">' + esc(x.t) + (x.sub ? " · " + esc(x.sub) : "") + "</span></span></a></li>";
+      }).join("") : '<li class="hub-q-none">Nothing found for “' + esc(q) + '”</li>';
+      list.hidden = !q;
+      input.setAttribute("aria-expanded", String(!!q));
+      mark();
+    }
+    function done() {
+      if (findDeferred && !findBusy()) { findDeferred = false; refreshView(); }
+    }
+    input.addEventListener("input", draw);
+    input.addEventListener("focus", function () { if (input.value.trim()) draw(); });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" && items.length) { e.preventDefault(); sel = Math.min(sel + 1, items.length - 1); mark(); }
+      else if (e.key === "ArrowUp" && items.length) { e.preventDefault(); sel = Math.max(sel - 1, 0); mark(); }
+      else if (e.key === "Enter" && sel > -1) { e.preventDefault(); go(items[sel].href); }
+      else if (e.key === "Escape") { input.value = ""; close(); wrap.classList.remove("is-open"); btn.setAttribute("aria-expanded", "false"); btn.focus(); done(); }
+    });
+    input.addEventListener("blur", function () {
+      setTimeout(function () { if (!wrap.contains(document.activeElement)) { close(); done(); } }, 200);
+    });
+    btn.addEventListener("click", function () {
+      var open = !wrap.classList.contains("is-open");
+      wrap.classList.toggle("is-open", open);
+      btn.setAttribute("aria-expanded", String(open));
+      if (open) input.focus(); else { input.value = ""; close(); done(); }
+    });
+  }
+
+  /* Page header: optional breadcrumb, title, then one plain line under it
+     (opts.meta: short facts like series and dates; opts.lead: a sentence). */
   function head(opts) {
-    return '<section class="hub-head"><div class="container">' + crumbs(opts.crumbs || []) +
+    var c = crumbs(opts.crumbs || []);
+    return '<section class="hub-head' + (c ? "" : " hub-head--top") + (opts.compact ? " hub-head--compact" : "") + '"><div class="container">' + c +
       '<div class="hub-head-main">' + (opts.media || "") +
-      '<div class="hub-head-text">' + (opts.eyebrow ? '<p class="eyebrow">' + opts.eyebrow + "</p>" : "") +
+      '<div class="hub-head-text">' +
       "<h1>" + esc(opts.title) + (opts.chip || "") + "</h1>" +
+      (opts.meta ? '<p class="hub-head-meta">' + opts.meta + "</p>" : "") +
       (opts.lead ? '<p class="hub-lead">' + opts.lead + "</p>" : "") + "</div></div>" +
       (opts.extra || "") + "</div></section>";
   }
@@ -981,13 +1214,14 @@
     if (!events.length) return '<p class="hub-empty">No tournaments here yet.</p>';
     return '<div class="hub-table-wrap"><table class="hub-table hub-table--events"><thead><tr>' +
       "<th scope=\"col\">Tournament</th>" + (opts.noSeries ? "" : '<th scope="col">Series</th>') +
-      '<th scope="col">Dates</th><th scope="col">Region</th><th scope="col" class="num">Teams</th><th scope="col">Prize</th><th scope="col">Champion</th>' +
+      '<th scope="col">Dates</th>' + (opts.format ? '<th scope="col">Format</th>' : "") + '<th scope="col">Region</th><th scope="col" class="num">Teams</th><th scope="col">Prize</th><th scope="col">Champion</th>' +
       (opts.runnerUp ? '<th scope="col">Runner-up</th>' : "") + "</tr></thead><tbody>" +
       events.map(function (ev) {
         var s = model.seriesMap[ev.series];
-        return "<tr" + (ev.phase === "live" ? ' class="is-live"' : "") + '><th scope="row"><a class="hub-event-link" href="' + ev.url + '">' + logo(ev.logo, ev.name, "hub-logo--sm") + "<span>" + esc(ev.name) + "</span></a>" + (ev.phase !== "past" ? phaseChip(ev.phase) : "") + "</th>" +
+        var data = opts.rowData ? ' data-series="' + esc(ev.series) + '" data-format="' + esc(ev.format || "") + '" data-phase="' + esc(ev.phase) + '"' : "";
+        return "<tr" + data + (ev.phase === "live" ? ' class="is-live"' : "") + '><th scope="row"><a class="hub-event-link" href="' + ev.url + '">' + logo(ev.logo, ev.name, "hub-logo--sm") + "<span>" + esc(ev.name) + "</span></a>" + (ev.phase !== "past" ? phaseChip(ev.phase) : "") + "</th>" +
           (opts.noSeries ? "" : '<td><a href="' + BASE + "/" + esc(ev.series) + '">' + esc(s ? s.name : ev.series) + "</a></td>") +
-          '<td class="nowrap">' + esc(dateRange(ev.start, ev.end)) + "</td><td>" + esc(ev.region || "—") + '</td><td class="num">' + esc(ev.teamCount || "—") + "</td><td>" + esc(ev.prize || "—") + "</td>" +
+          '<td class="nowrap">' + esc(dateRange(ev.start, ev.end)) + "</td>" + (opts.format ? "<td>" + esc(ev.format || "—") + "</td>" : "") + "<td>" + esc(ev.region || "—") + '</td><td class="num">' + esc(ev.teamCount || "—") + '</td><td class="nowrap">' + esc(ev.prize || "—") + "</td>" +
           "<td>" + (ev.champion ? teamLink(model, ev.champion, ev) : '<span class="hub-muted">' + (ev.phase === "past" ? "—" : "To be decided") + "</span>") + "</td>" +
           (opts.runnerUp ? "<td>" + (ev.runnerUp ? teamLink(model, ev.runnerUp, ev) : '<span class="hub-muted">—</span>') + "</td>" : "") + "</tr>";
       }).join("") + "</tbody></table></div>";
@@ -998,34 +1232,86 @@
     if (!live.length) return "";
     return live.map(function (ev) {
       var lm = ev.matches.filter(function (m) { return isLive(m, ev.doc); })[0];
-      return '<a class="hub-live" href="' + ev.url + '"><span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live now</span><strong>' + esc(ev.name) + "</strong>" +
+      var w = streams(ev)[0];
+      return '<div class="hub-live"><a class="hub-live-main" href="' + ev.url + '"><span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live now</span><strong>' + esc(ev.name) + "</strong>" +
         (lm ? '<span class="hub-live-match">' + esc(lm.teamA ? lm.teamA.name : "TBD") + " <b>" + esc(score(lm, "a")) + "–" + esc(score(lm, "b")) + "</b> " + esc(lm.teamB ? lm.teamB.name : "TBD") + "</span>" : "") +
-        '<span class="hub-live-go">Open bracket ' + icon("arrow") + "</span></a>";
+        '<span class="hub-live-go">Open bracket ' + icon("arrow") + "</span></a>" +
+        (w ? '<a class="btn btn-gold hub-live-watch" href="' + esc(w.url) + '" target="_blank" rel="noopener noreferrer">' + icon(w.key === "play" ? "play" : w.key) + "Watch</a>" : "") + "</div>";
     }).join("");
   }
 
   /* ------------------------------------------------------------------ pages */
+  function secHead(id, title, link) {
+    return '<div class="hub-sec-head"><h2 id="' + id + '">' + esc(title) + "</h2>" + (link ? '<a class="hub-more" href="' + link[1] + '">' + esc(link[0]) + " " + icon("arrow") + "</a>" : "") + "</div>";
+  }
+  function resultCard(model, ev) {
+    var c = ev.champion;
+    return '<a class="hub-card hub-result" href="' + ev.url + '"><span class="hub-result-top">' + logo(ev.logo, ev.name, "hub-logo--sm") +
+      "<span><strong>" + esc(ev.name) + '</strong><span class="hub-muted hub-small">' + esc(dateRange(ev.start, ev.end)) + (ev.format ? " · " + esc(ev.format) : "") + "</span></span></span>" +
+      (c ? '<span class="hub-result-win">' + icon("trophy") + logo(c.logo, c.name, "hub-logo--xs" + (ev.solo ? " hub-avatar" : "")) + "<span>" + esc(c.name) + "</span></span>" : "") +
+      (ev.runnerUp ? '<span class="hub-muted hub-small">Runner-up: ' + esc(ev.runnerUp.name) + "</span>" : "") + "</a>";
+  }
   function pageHome(model) {
-    setTitle("", "Every Mathatised Esports tournament in one place: live brackets, results, teams, players and champions.");
-    var nTeams = Object.keys(model.teams).length, nPlayers = Object.keys(model.players).length;
-    var played = model.events.reduce(function (n, e) { return n + e.matches.filter(function (m) { return m.decided; }).length; }, 0);
-    var html = subnav("") + head({
-      eyebrow: "Tournament Hub",
-      title: "Every Mathatised tournament, live and on record",
-      lead: "Brackets update live while matches are played. Every result, team, player and champion stays here for good.",
-      extra: statBar([["Tournaments", model.events.length], ["Teams", nTeams], ["Players", nPlayers], ["Matches played", played]])
-    });
+    setTitle("", "Every Mathatised Esports tournament in one place: live brackets, results, rankings, teams and players.");
+    var html = subnav("") + head({ compact: true, title: "Tournament Hub", lead: "Live brackets, results and rankings from every Mathatised tournament." });
     html += '<div class="container hub-body">' + liveBanner(model);
-    html += '<section class="hub-section" aria-labelledby="hub-series"><h2 id="hub-series">Series</h2><div class="hub-cards">' +
+    var soon = model.events.filter(function (e) { return e.phase === "upcoming"; });
+    if (soon.length) html += '<section class="hub-section" aria-labelledby="hub-soon">' + secHead("hub-soon", "Coming up") + eventTable(model, soon) + "</section>";
+    var done = model.events.filter(function (e) { return e.phase === "past"; }).slice(0, 3);
+    if (done.length) html += '<section class="hub-section" aria-labelledby="hub-latest">' + secHead("hub-latest", "Latest results", ["All tournaments", BASE + "/tournaments"]) +
+      '<div class="hub-cards">' + done.map(function (e) { return resultCard(model, e); }).join("") + "</div></section>";
+    html += rankTeaser(model);
+    html += '<section class="hub-section" aria-labelledby="hub-series">' + secHead("hub-series", "Series") + '<div class="hub-cards">' +
       model.series.filter(function (s) { return s.events.length; }).map(function (s) {
         var last = s.events.filter(function (e) { return e.champion; })[0];
         return '<a class="hub-card" href="' + BASE + "/" + esc(s.key) + '"><h3>' + esc(s.name) + "</h3><p>" + esc(s.short || s.about) + '</p><p class="hub-card-meta"><span>' + plural(s.events.length, "edition") + "</span>" +
           (last ? "<span>" + icon("trophy") + " Latest: " + esc(last.champion.name) + "</span>" : "") + "</p></a>";
       }).join("") + "</div></section>";
-    html += rankTeaser(model);
-    html += '<section class="hub-section" id="all" aria-labelledby="hub-all"><h2 id="hub-all">All tournaments</h2>' + eventTable(model, model.events) + "</section>";
     html += "</div>";
     return html;
+  }
+
+  /* /hub/tournaments: every tournament, with filters */
+  var evState = { series: "", format: "", status: "" };
+  function pageTournaments(model) {
+    setTitle("Tournaments", "Every Mathatised Esports tournament: live, upcoming and finished, with champions and prize pools.");
+    var sers = model.series.filter(function (s) { return s.events.length; });
+    var fmts = [];
+    model.events.forEach(function (e) { if (e.format && fmts.indexOf(e.format) < 0) fmts.push(e.format); });
+    fmts.sort(function (a, b) { return FORMAT_ORDER.indexOf(a) - FORMAT_ORDER.indexOf(b); });
+    var opt = function (v, t) { return '<option value="' + esc(v) + '">' + esc(t) + "</option>"; };
+    var html = subnav("tournaments") + head({ compact: true, title: "Tournaments", meta: esc(plural(model.events.length, "tournament")) });
+    html += '<div class="container hub-body">' + liveBanner(model) +
+      '<div class="hub-filters" role="group" aria-label="Filter tournaments">' +
+      (sers.length > 1 ? '<label>Series <select id="hub-f-ser">' + opt("", "All series") + sers.map(function (s) { return opt(s.key, s.name); }).join("") + "</select></label>" : "") +
+      (fmts.length > 1 ? '<label>Format <select id="hub-f-fmt">' + opt("", "All formats") + fmts.map(function (f) { return opt(f, f); }).join("") + "</select></label>" : "") +
+      '<label>Show <select id="hub-f-st">' + opt("", "All") + opt("open", "Live and upcoming") + opt("past", "Finished") + "</select></label>" +
+      '<span class="hub-muted hub-small" id="hub-ev-count"></span></div>' +
+      '<div id="hub-ev-list">' + eventTable(model, model.events, { rowData: true, format: true }) + "</div>" +
+      '<p class="hub-empty" id="hub-ev-none" hidden>No tournaments match these filters.</p></div>';
+    return html;
+  }
+  function wireEventFilters() {
+    var fs = document.getElementById("hub-f-ser"), ff = document.getElementById("hub-f-fmt"), ft = document.getElementById("hub-f-st");
+    if (!ft) return;
+    function apply() {
+      evState = { series: fs ? fs.value : "", format: ff ? ff.value : "", status: ft.value };
+      var shown = 0;
+      Array.prototype.forEach.call(document.querySelectorAll("#hub-ev-list tr[data-series]"), function (tr) {
+        var ph = tr.getAttribute("data-phase");
+        var ok = (!evState.series || tr.getAttribute("data-series") === evState.series) && (!evState.format || tr.getAttribute("data-format") === evState.format) &&
+          (!evState.status || (evState.status === "past" ? ph === "past" : ph !== "past"));
+        tr.hidden = !ok; if (ok) shown++;
+      });
+      document.getElementById("hub-ev-list").hidden = !shown;
+      document.getElementById("hub-ev-none").hidden = shown > 0;
+      document.getElementById("hub-ev-count").textContent = shown + " shown";
+    }
+    if (fs) fs.value = evState.series;
+    if (ff) ff.value = evState.format;
+    ft.value = evState.status;
+    [fs, ff, ft].forEach(function (el) { if (el) el.addEventListener("change", apply); });
+    apply();
   }
 
   function pageOrganizer(model) {
@@ -1044,7 +1330,7 @@
       ["Socials", socials]
     ]);
     var champs = model.events.filter(function (e) { return e.champion; });
-    var html = subnav(ORG_KEY) + head({ crumbs: [{ label: "Mathatised Esports" }], eyebrow: "Organizer", title: "Mathatised Esports", lead: esc(SITE.tagline || "") });
+    var html = subnav(ORG_KEY) + head({ crumbs: [{ label: "Mathatised Esports" }], title: "Mathatised Esports", meta: "Tournament organizer" });
     html += '<div class="container hub-body hub-split"><div class="hub-main">' +
       '<section class="hub-section"><h2>About</h2><p>Mathatised Esports designs, runs and broadcasts Rocket League competitions, with live casting on YouTube, Twitch and Kick. ' +
       'Its series include the MECS Regionals, the MECS Middle East Showdown, the original MECS championship and the South Asia Premier League.</p>' +
@@ -1067,7 +1353,7 @@
     });
     var tl = Object.keys(titles).map(function (k) { return titles[k]; }).sort(function (a, b) { return b.n - a.n; });
     var html = subnav("tournaments") + head({
-      crumbs: [{ label: s.name }], eyebrow: "Series", title: s.name, lead: esc(s.about),
+      crumbs: [{ label: "Tournaments", href: BASE + "/tournaments" }, { label: s.name }], title: s.name, lead: esc(s.about),
       extra: statBar([["Editions", s.events.length], ["Completed", s.events.filter(function (e) { return e.phase === "past"; }).length], ["Different champions", tl.length]].concat(s.facts || []))
     });
     html += '<div class="container hub-body">' + liveBanner({ events: s.events }) +
@@ -1100,12 +1386,37 @@
   function eventHead(model, ev, tabKey) {
     var s = model.seriesMap[ev.series];
     return subnav("tournaments") + head({
-      crumbs: [{ label: s ? s.name : ev.series, href: BASE + "/" + ev.series }, { label: ev.name }],
+      crumbs: [{ label: "Tournaments", href: BASE + "/tournaments" }, { label: s ? s.name : ev.series, href: BASE + "/" + ev.series }, { label: ev.name }],
       media: logo(ev.logo, ev.name, "hub-logo--lg"),
-      eyebrow: esc(s ? s.name : "Tournament") + " · " + esc(dateRange(ev.start, ev.end)),
-      title: ev.name, chip: phaseChip(ev.phase, ev.liveCount)
+      meta: esc(dateRange(ev.start, ev.end)) + (ev.region ? " · " + esc(ev.region) : "") + (ev.format ? " · " + esc(ev.format) : ""),
+      title: ev.name, chip: phaseChip(ev.phase, ev.liveCount),
+      extra: ev.phase === "live" ? '<div class="hub-watch">' + watchLinks(ev) + freshLine() + "</div>" : ""
     }) + (ev.archive ? "" : '<div class="hub-tabbar"><div class="container">' + eventTabs(ev, tabKey) + "</div></div>");
   }
+  /* Where to watch a live tournament: its own stream link (config), or our channels */
+  function streams(ev) {
+    if (ev.watch) return [{ key: "play", label: "Watch live", url: ev.watch }];
+    return ["youtube", "twitch", "kick"].map(social).filter(Boolean);
+  }
+  function watchLinks(ev) {
+    return streams(ev).map(function (s, i) {
+      return '<a class="btn ' + (i ? "btn-outline hub-watch-alt" : "btn-gold") + '" href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + icon(s.key === "play" ? "play" : s.key) +
+        (i ? esc(s.label) : s.key === "play" ? "Watch live" : "Watch live on " + esc(s.label)) + "</a>";
+    }).join("");
+  }
+  /* "Updated 5s ago" while a tournament is live, so viewers can trust the scores */
+  function freshLine() { return '<span class="hub-fresh"><span class="hub-dot"></span><span data-fresh>' + esc(freshText()) + "</span></span>"; }
+  function freshText() {
+    if (!state.fetchedAt) return "Updating…";
+    var s = Math.max(0, Math.round((Date.now() - state.fetchedAt) / 1000));
+    return s < 5 ? "Updated just now" : s < 60 ? "Updated " + s + "s ago" : "Updated " + Math.round(s / 60) + " min ago · reconnecting";
+  }
+  setInterval(function () {
+    var els = document.querySelectorAll("[data-fresh]");
+    if (!els.length) return;
+    var t = freshText();
+    Array.prototype.forEach.call(els, function (el) { if (el.textContent !== t) el.textContent = t; });
+  }, 1000);
 
   function eventInfobox(model, ev) {
     var s = model.seriesMap[ev.series];
@@ -1141,16 +1452,54 @@
       }).join("") + "</tbody></table></div>";
   }
 
-  function matchRow(model, ev, m) {
-    var live = isLive(m, ev.doc), win = m.decided ? m.winner : null;
+  /* One match as a row. opts.round: show the round name; opts.event: show the tournament too
+     (lists that mix rounds or tournaments). On phones the two teams stack, each with its score. */
+  function matchRow(model, ev, m, opts) {
+    opts = opts || {};
+    var live = isLive(m, ev.doc), win = m.decided ? m.winner : null, shown = m.decided || live;
+    var where = [opts.event ? ev.name : "", opts.round || opts.event ? m.roundName || m.stageName || "" : ""].filter(Boolean).join(" · ");
+    function side(t, ph, s) {
+      var cls = win === s ? " is-win" : win && win !== "draw" ? " is-loss" : "";
+      return '<span class="hub-mrow-team hub-mrow-' + s + cls + '"><span class="hub-mrow-tn">' + esc(t ? t.name : ph || "TBD") + "</span>" + logo(t && t.logo, t ? t.name : "?", "hub-logo--xs") +
+        '<span class="hub-mrow-s">' + (shown ? esc(score(m, s)) : "") + "</span></span>";
+    }
     return '<button type="button" class="hub-mrow' + (live ? " is-live" : "") + '" data-match="' + esc(m.id) + '">' +
-      '<span class="hub-mrow-when">' + (live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : esc(m.scheduledTime ? m.scheduledDate + " · " + m.scheduledTime : (m.decided ? "Played" : "Not scheduled"))) + "</span>" +
-      '<span class="hub-mrow-team hub-mrow-a' + (win === "a" ? " is-win" : win === "b" ? " is-loss" : "") + '"><span class="hub-mrow-tn">' + esc(m.teamA ? m.teamA.name : m.placeholderA || "TBD") + "</span>" + logo(m.teamA && m.teamA.logo, m.teamA ? m.teamA.name : "?", "hub-logo--xs") + "</span>" +
-      '<span class="hub-mrow-score">' + (m.decided || live ? esc(score(m, "a")) + "<i>–</i>" + esc(score(m, "b")) : '<span class="hub-muted">vs</span>') + "</span>" +
-      '<span class="hub-mrow-team hub-mrow-b' + (win === "b" ? " is-win" : win === "a" ? " is-loss" : "") + '">' + logo(m.teamB && m.teamB.logo, m.teamB ? m.teamB.name : "?", "hub-logo--xs") + '<span class="hub-mrow-tn">' + esc(m.teamB ? m.teamB.name : m.placeholderB || "TBD") + "</span></span>" +
+      '<span class="hub-mrow-when"><span>' + (live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : esc(localWhen(m) || (m.decided ? "Played" : "Not scheduled"))) + "</span>" +
+      (where ? '<span class="hub-mrow-where">' + esc(where) + "</span>" : "") + "</span>" +
+      side(m.teamA, m.placeholderA, "a") +
+      '<span class="hub-mrow-score">' + (shown ? esc(score(m, "a")) + "<i>–</i>" + esc(score(m, "b")) : '<span class="hub-muted">vs</span>') + "</span>" +
+      side(m.teamB, m.placeholderB, "b") +
       '<span class="hub-mrow-meta">' + esc(m.formatShort || "") + (m.status === "forfeit" ? " · Forfeit" : "") + "</span></button>";
   }
 
+  /* Top three of a finished tournament, shown first on its page */
+  function podium(model, ev) {
+    if (ev.phase !== "past") return "";
+    var top = ev.standings.filter(function (r) { return r.final && r.from <= 3; }).slice(0, 4);
+    if (!top.length) return "";
+    return '<section class="hub-section" aria-label="Podium"><ol class="hub-podium">' + top.map(function (r) {
+      var big = r.from === 1;
+      return '<li class="hub-podium-' + r.from + '"><span class="hub-podium-place">' + (big ? icon("trophy") + " Champion" : esc(rankLabel(r.from, r.to))) + "</span>" +
+        logo(r.team.logo, r.team.name, (big ? "hub-logo--lg" : "hub-logo--md") + (ev.solo ? " hub-avatar" : "")) + teamLink(model, r.team, ev, "hub-podium-name") + "</li>";
+    }).join("") + "</ol></section>";
+  }
+  /* The tool's free-text notes. "Label: value" lines (1st: Nothing $100, Caster: Ali Hassan)
+     become a tidy list; anything else stays a plain line. */
+  function notesSection(notes) {
+    if (!notes) return "";
+    var lines = notes.split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+    var pairs = lines.map(function (l) { var x = /^([^:]{1,30}):\s*(.+)$/.exec(l); return x ? [x[1], x[2]] : null; });
+    var prize = pairs.some(function (p) { return p && /^\d+(st|nd|rd|th)\b/i.test(p[0]); });
+    var body = "", dl = [];
+    function flush() { if (dl.length) { body += '<dl class="hub-notes-list">' + dl.join("") + "</dl>"; dl = []; } }
+    lines.forEach(function (l, i) {
+      var p = pairs[i];
+      if (p) dl.push('<div class="' + (/^1st\b/i.test(p[0]) ? "is-first" : "") + '"><dt>' + esc(p[0]) + "</dt><dd>" + esc(p[1]) + "</dd></div>");
+      else { flush(); body += "<p>" + esc(l) + "</p>"; }
+    });
+    flush();
+    return '<section class="hub-section"><h2>' + (prize ? "Prizes and credits" : "Notes") + '</h2><div class="hub-notes">' + body + "</div></section>";
+  }
   function pageEventOverview(model, ev) {
     setTitle(ev.name, ev.name + ": bracket, results, teams and standings.");
     var doc = ev.doc;
@@ -1159,14 +1508,14 @@
       .sort(function (a, b) { return String(a.scheduledAt || "9999").localeCompare(String(b.scheduledAt || "9999")) || (a.seriesNo || 0) - (b.seriesNo || 0); }).slice(0, 4);
     var recent = ev.matches.filter(function (m) { return m.decided; }).slice(-4).reverse();
     var about = ev.about || doc.event.description || "";
-    var html = eventHead(model, ev, "") + '<div class="container hub-body hub-split"><div class="hub-main">';
+    var html = eventHead(model, ev, "") + '<div class="container hub-body hub-split"><div class="hub-main">' + podium(model, ev);
     if (about) html += '<section class="hub-section"><h2>About</h2><p>' + esc(about) + "</p></section>";
-    if (live.length) html += '<section class="hub-section"><h2>Live now</h2><div class="hub-mlist">' + live.map(function (m) { return matchRow(model, ev, m); }).join("") + "</div></section>";
-    if (next.length) html += '<section class="hub-section"><h2>Up next</h2>' + (doc.timesIn ? '<p class="hub-muted hub-small">' + esc(doc.timesIn) + "</p>" : "") + '<div class="hub-mlist">' + next.map(function (m) { return matchRow(model, ev, m); }).join("") + "</div></section>";
+    var R = { round: true }, note = timesNote(ev);
+    if (live.length) html += '<section class="hub-section"><h2>Live now</h2><div class="hub-mlist">' + live.map(function (m) { return matchRow(model, ev, m, R); }).join("") + "</div></section>";
+    if (next.length) html += '<section class="hub-section"><h2>Up next</h2>' + (note ? '<p class="hub-muted hub-small">' + esc(note) + "</p>" : "") + '<div class="hub-mlist">' + next.map(function (m) { return matchRow(model, ev, m, R); }).join("") + "</div></section>";
     html += '<section class="hub-section"><h2>' + (ev.phase === "past" ? "Final standings" : "Standings so far") + "</h2>" + standingsTable(model, ev) + "</section>";
-    if (recent.length && ev.phase !== "past") html += '<section class="hub-section"><h2>Latest results</h2><div class="hub-mlist">' + recent.map(function (m) { return matchRow(model, ev, m); }).join("") + "</div></section>";
-    var notes = String(doc.event.about || "").trim();
-    if (notes) html += '<section class="hub-section"><h2>Notes</h2><div class="hub-notes">' + notes.split(/\n+/).map(function (l) { return "<p>" + esc(l) + "</p>"; }).join("") + "</div></section>";
+    if (recent.length && ev.phase !== "past") html += '<section class="hub-section"><h2>Latest results</h2><div class="hub-mlist">' + recent.map(function (m) { return matchRow(model, ev, m, R); }).join("") + "</div></section>";
+    html += notesSection(String(doc.event.about || "").trim());
     html += "</div>" + eventInfobox(model, ev) + "</div>";
     return html;
   }
@@ -1176,11 +1525,11 @@
     var live = isLive(m, ev.doc), win = m.decided ? m.winner : null;
     function side(t, ph, sc, seed, s) {
       var cls = win === s ? " is-win" : win && win !== "draw" ? " is-loss" : "";
-      return '<span class="hub-mc-team' + cls + '">' + (seed ? '<span class="hub-mc-seed">' + esc(seed) + "</span>" : '<span class="hub-mc-seed"></span>') +
+      return '<span class="hub-mc-team' + cls + '"' + (t ? ' data-tid="' + esc(t.id) + '"' : "") + ">" + (seed ? '<span class="hub-mc-seed">' + esc(seed) + "</span>" : '<span class="hub-mc-seed"></span>') +
         logo(t && t.logo, t ? t.name : "?", "hub-logo--xs") + '<span class="hub-mc-name">' + esc(t ? t.name : ph || "TBD") + "</span>" +
         '<span class="hub-mc-score">' + (m.decided || live ? esc(sc) : "") + "</span></span>";
     }
-    return '<button type="button" class="hub-mc' + (live ? " is-live" : "") + (m.decided ? " is-done" : "") + '" data-match="' + esc(m.id) + '" aria-label="' + esc((m.teamA ? m.teamA.name : "TBD") + " versus " + (m.teamB ? m.teamB.name : "TBD") + ", " + (m.roundName || "")) + '">' +
+    return '<button type="button" class="hub-mc' + (live ? " is-live" : "") + (m.decided ? " is-done" : "") + '" data-match="' + esc(m.id) + '" data-teams=" ' + esc((m.teamA ? m.teamA.id : "") + " " + (m.teamB ? m.teamB.id : "")) + ' " aria-label="' + esc((m.teamA ? m.teamA.name : "TBD") + " versus " + (m.teamB ? m.teamB.name : "TBD") + ", " + (m.roundName || "")) + '">' +
       '<span class="hub-mc-head"><span>' + esc(m.code || "") + "</span><span>" + (live ? '<span class="hub-live-tag">Live</span>' : esc(m.formatShort || "")) + "</span></span>" +
       side(m.teamA, m.placeholderA, score(m, "a"), m.seedA, "a") + side(m.teamB, m.placeholderB, score(m, "b"), m.seedB, "b") + "</button>";
   }
@@ -1254,8 +1603,34 @@
     else if (st.type === "round_robin" || st.type === "swiss") body = groupsView(model, ev, st);
     else if (st.type === "two_legged") body = tiesView(model, ev, st);
     else body = roundsList(model, ev, st) || '<p class="hub-empty">No matches yet.</p>';
-    var hint = st.type === "double_elim" || st.type === "single_elim" ? '<p class="hub-muted hub-small">Tap any match for game-by-game scores.' + (ev.doc.timesIn ? " " + esc(ev.doc.timesIn) + "." : "") + "</p>" : "";
-    return eventHead(model, ev, stageSlug(st)) + '<div class="container hub-body"><div class="hub-stage-head"><h2>' + esc(st.name) + '</h2><span class="hub-muted">' + esc(KIND_LONG[st.type] || "") + " · " + esc(st.decidedCount + " of " + st.matchCount + " played") + "</span></div>" + hint + body + "</div>";
+    var isBracket = st.type === "double_elim" || st.type === "single_elim", note = timesNote(ev);
+    var hint = isBracket ? '<p class="hub-muted hub-small">Tap any match for game-by-game scores.' + (note ? " " + esc(note) + "." : "") + "</p>" : "";
+    var kind = KIND_LONG[st.type] || "", showKind = kind && kind.toLowerCase() !== String(st.name).toLowerCase();
+    /* "Follow a team": light up one team's path through the bracket */
+    var teams = {};
+    (st.rounds || []).forEach(function (r) { (r.matches || []).forEach(function (m) { [m.teamA, m.teamB].forEach(function (t) { if (t && !m.bye) teams[t.id] = t.name; }); }); });
+    var ids = Object.keys(teams).sort(function (a, b) { return teams[a].localeCompare(teams[b]); });
+    var follow = isBracket && ids.length > 2 ? '<label class="hub-pick hub-follow"><span>Follow a team</span><select id="hub-follow"><option value="">Everyone</option>' +
+      ids.map(function (id) { return '<option value="' + esc(id) + '">' + esc(teams[id]) + "</option>"; }).join("") + "</select></label>" : "";
+    return eventHead(model, ev, stageSlug(st)) + '<div class="container hub-body"><div class="hub-stage-head"><h2>' + esc(st.name) + '</h2><span class="hub-muted">' + esc((showKind ? kind + " · " : "") + st.decidedCount + " of " + st.matchCount + " matches played") + "</span>" + follow + "</div>" + hint + body + "</div>";
+  }
+  var followId = "";
+  function wireFollow() {
+    var s = document.getElementById("hub-follow");
+    if (!s) return;
+    function apply() {
+      followId = s.value;
+      var on = !!followId;
+      Array.prototype.forEach.call(document.querySelectorAll(".hub-mc"), function (b) {
+        var hit = on && b.getAttribute("data-teams").indexOf(" " + followId + " ") > -1;
+        b.classList.toggle("is-follow", hit);
+        b.classList.toggle("is-dim", on && !hit);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll(".hub-mc-team"), function (t) { t.classList.toggle("is-followed", on && t.getAttribute("data-tid") === followId); });
+    }
+    if (followId && s.querySelector('option[value="' + followId + '"]')) s.value = followId; else followId = "";
+    s.addEventListener("change", apply);
+    apply();
   }
 
   function pageEventMatches(model, ev) {
@@ -1266,7 +1641,7 @@
       '<div class="hub-filters" role="group" aria-label="Filter matches">' +
       '<label>Team <select id="hub-f-team"><option value="">All teams</option>' + teams.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + "</option>"; }).join("") + "</select></label>" +
       '<label>Show <select id="hub-f-status"><option value="">Everything</option><option value="live">Live</option><option value="upcoming">Upcoming</option><option value="done">Results</option></select></label>' +
-      (ev.doc.timesIn ? '<span class="hub-muted hub-small">' + esc(ev.doc.timesIn) + "</span>" : "") + "</div>" +
+      (timesNote(ev) ? '<span class="hub-muted hub-small">' + esc(timesNote(ev)) + "</span>" : "") + "</div>" +
       '<div id="hub-mlist-all">' + stages.map(function (st) {
         var rounds = (st.rounds || []).map(function (r) { return { r: r, ms: (r.matches || []).filter(function (m) { return !m.bye && !m.notNeeded; }) }; }).filter(function (x) { return x.ms.length; });
         if (!rounds.length) return "";
@@ -1327,7 +1702,7 @@
     setTitle(x.name);
     return subnav(kind + "s") + head({
       crumbs: [{ label: kind === "team" ? "Teams" : "Players", href: BASE + "/" + kind + "s" }, { label: x.name }],
-      eyebrow: kind === "team" ? "Team" : "Player", title: x.name,
+      title: x.name,
       lead: "This " + kind + "'s page isn't public yet. It appears once they've played more Mathatised tournaments."
     }) + '<div class="container hub-body"><p><a class="hub-more" href="' + BASE + "/" + kind + 's">Back to ' + kind + "s " + icon("arrow") + "</a></p></div>";
   }
@@ -1372,15 +1747,15 @@
       .filter(function (x) { return isPublic(model, x); })
       .sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
     setTitle(isTeams ? "Teams" : "Players", isTeams ? "Every team that has played a Mathatised Esports tournament." : "Every player who has played a Mathatised Esports tournament.");
-    var html = subnav(kind) + head({ crumbs: [{ label: isTeams ? "Teams" : "Players" }], eyebrow: "Tournament Hub", title: isTeams ? "Teams" : "Players", lead: esc(plural(list.length, isTeams ? "team" : "player") + " across every Mathatised tournament.") });
+    var html = subnav(kind) + head({ compact: true, title: isTeams ? "Teams" : "Players", meta: esc(plural(list.length, isTeams ? "team" : "player") + " from every Mathatised tournament") });
     /* Filters: search, tournament, series, and sort order */
     var evs = model.events.filter(function (e) { return list.some(function (x) { return x.entries.some(function (en) { return en.ev === e; }); }); });
     var sers = model.series.filter(function (s) { return evs.some(function (e) { return e.series === s.key; }); });
     html += '<div class="container hub-body"><div class="hub-filters hub-filters--dir" role="group" aria-label="Filter ' + kind + '">' +
-      '<label class="hub-search">' + icon("crosshair") + '<span class="sr-only">Search</span><input type="search" id="hub-search" placeholder="Search ' + (isTeams ? "teams" : "players") + '…" autocomplete="off"></label>' +
+      '<label class="hub-search">' + icon("search") + '<span class="sr-only">Search</span><input type="search" id="hub-search" placeholder="Search ' + (isTeams ? "teams" : "players") + '…" autocomplete="off"></label>' +
       '<label>Tournament <select id="hub-f-event"><option value="">All tournaments</option>' + evs.map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.name) + "</option>"; }).join("") + "</select></label>" +
       '<label>Series <select id="hub-f-series"><option value="">All series</option>' + sers.map(function (s) { return '<option value="' + esc(s.key) + '">' + esc(s.name) + "</option>"; }).join("") + "</select></label>" +
-      '<label>Sort <select id="hub-f-sort"><option value="name">A–Z</option><option value="events">Most tournaments</option><option value="titles">Most titles</option><option value="recent">Most recent</option></select></label>' +
+      '<label>Sort <select id="hub-f-sort"><option value="recent">Most recent</option><option value="name">A–Z</option><option value="events">Most tournaments</option><option value="titles">Most titles</option></select></label>' +
       '<span class="hub-muted hub-small" id="hub-dir-count"></span></div>' +
       '<ul class="hub-dir" id="hub-dir">' + list.map(function (x) {
         var titles = x.entries.filter(function (e) { return e.place && e.place.from === 1 && e.place.final && e.ev.phase === "past"; }).length;
@@ -1392,7 +1767,7 @@
       }).join("") + '</ul><p class="hub-empty" id="hub-dir-none" hidden>Nothing matches that search.</p></div>';
     return html;
   }
-  var dirState = { q: "", ev: "", series: "", sort: "name" };
+  var dirState = { q: "", ev: "", series: "", sort: "recent" };
   function wireSearch() {
     var input = document.getElementById("hub-search");
     if (!input) return;
@@ -1434,6 +1809,26 @@
     });
   }
 
+  /* "At a glance" strip under a player's or team's name: [label, big value, small note] */
+  function glance(items) {
+    items = items.filter(function (i) { return i && i[1]; });
+    return items.length ? '<dl class="hub-glance">' + items.map(function (i) {
+      return "<div><dt>" + esc(i[0]) + "</dt><dd><b>" + i[1] + "</b>" + (i[2] ? "<span>" + i[2] + "</span>" : "") + "</dd></div>";
+    }).join("") + "</dl>" : "";
+  }
+  /* Ranking item: place on the main board + tappable points; also makes the
+     Pts column of the results table tappable */
+  function rankGlance(rk, kind, key) {
+    if (!rk) return null;
+    ptsView = { label: BOARDS[0].name + " ranking · " + windowLabel(DEF_MONTHS), byKey: {} };
+    ptsView.byKey[key] = rk.row;
+    return ["Ranking", '<a href="' + rankHref(BOARDS[0].key, kind, DEF_MONTHS) + '">#' + rk.row.rank + "</a>", (rk.row.tied ? "Tied · " : "") + esc(BOARDS[0].name) + " · " + ptsButton(rk.row) + " pts"];
+  }
+  /* A result's points in a results table: tap to see how that one was worked out */
+  function ptsCell(rk, ev) {
+    var res = rk ? rk.row.results.filter(function (x) { return x.ev === ev; })[0] : null;
+    return '<td class="num">' + (res ? '<button type="button" class="hub-pts-btn" data-pts="' + esc(rk.row.key) + '" data-ev="' + esc(ev.id) + '" aria-label="' + esc(fmtPts(res.pts) + " points at " + ev.name + ": see how") + '">' + fmtPts(res.pts) + "</button>" : '<span class="hub-muted">—</span>') + "</td>";
+  }
   function placeCell(e) {
     if (!e.place) return '<span class="hub-muted">' + (e.ev.phase === "past" ? "—" : "In progress") + "</span>";
     var champ = e.place.final && e.place.from === 1 && e.ev.phase === "past";
@@ -1448,40 +1843,51 @@
     var former = (T.formerNames || []).filter(function (n) { return n.toLowerCase() !== T.name.toLowerCase(); });
     var names = otherNames(T).filter(function (n) { return former.indexOf(n) < 0; });
     var latest = T.latest || T.entries[0];
-    var rk = overallRow(model, "teams", T.key), ptsOf = {};
-    if (rk) rk.row.results.forEach(function (x) { ptsOf[x.ev.id] = x.pts; });
+    var rk = overallRow(model, "teams", T.key);
     var rate = ratingBlocks(model, "teams", T.key), hasRate = rate.rows.length > 0;
+    var strip = glance([rankGlance(rk, "teams", T.key)].concat(rate.glance, [
+      ["Titles", String(titles.length), best ? "Best: " + esc(rankLabel(best.place.from, best.place.to)) : ""],
+      ["Series won–lost", esc(w + "–" + l), plural(T.entries.length, "tournament")]
+    ]));
     var box = infobox(T.name, logo(T.logo, T.name, "hub-logo--xl"), [
-      ["Ranking", rk ? '<a href="' + rankHref(BOARDS[0].key, "teams", DEF_MONTHS) + '">#' + rk.row.rank + " " + esc(BOARDS[0].name) + "</a> · " + fmtPts(rk.row.pts) + " pts" : ""]].concat(rate.rows, [
       ["Formerly", esc(former.join(", "))],
       ["Also known as", esc(names.join(", "))],
-      ["Tournaments", esc(T.entries.length)],
-      ["Titles", titles.length ? esc(titles.length) : ""],
       ["Best finish", best ? esc(rankLabel(best.place.from, best.place.to)) + ' <span class="hub-muted">(' + esc(best.ev.name) + ")</span>" : ""],
-      ["Series record", esc(w + "–" + l)],
-      ["Latest event", latest ? '<a href="' + latest.ev.url + '">' + esc(latest.ev.name) + "</a>" : ""]
-    ]));
-    var matches = [];
-    T.entries.forEach(function (e) {
-      e.ev.matches.forEach(function (m) {
-        if (m.decided && ((m.teamA && m.teamA.id === e.team.id) || (m.teamB && m.teamB.id === e.team.id))) matches.push({ m: m, ev: e.ev });
-      });
-    });
-    matches.sort(function (a, b) { return String(b.ev.start || "").localeCompare(String(a.ev.start || "")) || (b.m.seriesNo || 0) - (a.m.seriesNo || 0); });
-    var html = subnav("teams") + head({ crumbs: [{ label: "Teams", href: BASE + "/teams" }, { label: T.name }], media: logo(T.logo, T.name, "hub-logo--lg"), eyebrow: "Team", title: T.name,
-      lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "" });
+      ["Latest event", latest ? '<a href="' + latest.ev.url + '">' + esc(latest.ev.name) + "</a>" : ""],
+      ["Tournaments", esc(T.entries.length)]
+    ]);
+    var matches = recentMatches(T.entries);
+    var html = subnav("teams") + head({ crumbs: [{ label: "Teams", href: BASE + "/teams" }, { label: T.name }], media: logo(T.logo, T.name, "hub-logo--lg"), title: T.name,
+      lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "", extra: strip });
     html += '<div class="container hub-body hub-split"><div class="hub-main">' +
       (latest ? '<section class="hub-section"><h2>Roster</h2><p class="hub-muted hub-small">At ' + esc(latest.ev.name) + "</p>" + roster(model, latest.players) + "</section>" : "") +
       '<section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Place</th><th scope="col" class="num">Pts</th>' + (hasRate ? '<th scope="col" class="num">Rating</th>' : "") + '<th scope="col" class="num">W–L</th><th scope="col">Roster</th></tr></thead><tbody>' +
       T.entries.map(function (e) {
-        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + placeCell(e) + '</td><td class="num">' + (ptsOf[e.ev.id] != null ? fmtPts(ptsOf[e.ev.id]) : '<span class="hub-muted">—</span>') + "</td>" + (hasRate ? '<td class="num nowrap">' + rateCell(rate.evRate[e.ev.id]) + "</td>" : "") + '<td class="num">' + (e.ev.archive ? "—" : e.rec.w + "–" + e.rec.l) + "</td><td>" +
+        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + placeCell(e) + "</td>" + ptsCell(rk, e.ev) + (hasRate ? '<td class="num nowrap">' + rateCell(rate.evRate[e.ev.id]) + "</td>" : "") + '<td class="num">' + (e.ev.archive ? "—" : e.rec.w + "–" + e.rec.l) + "</td><td>" +
           e.players.filter(function (p) { return p.role === "starter" || p.role === "substitute"; }).map(function (p) {
             return '<a href="' + BASE + "/players/" + esc(playerKey(model, p)) + '">' + esc(p.displayName) + "</a>";
           }).join(", ") + "</td></tr>";
       }).join("") + "</tbody></table></div></section>" + rate.charts +
-      (matches.length ? '<section class="hub-section"><h2>Recent matches</h2><div class="hub-mlist">' + matches.slice(0, 12).map(function (x) { return matchRow(model, x.ev, x.m); }).join("") + "</div></section>" : "") +
+      recentSection(model, matches) +
       "</div>" + box + "</div>";
     return html;
+  }
+  /* Played matches of a team's (or player's) entries, newest first */
+  function recentMatches(entries) {
+    var out = [];
+    entries.forEach(function (e) {
+      if (!e.team) return;
+      e.ev.matches.forEach(function (m) {
+        if (m.decided && ((m.teamA && m.teamA.id === e.team.id) || (m.teamB && m.teamB.id === e.team.id))) out.push({ m: m, ev: e.ev });
+      });
+    });
+    var order = function (x) { return x.m.playedAt || x.m.scheduledAt || ""; };
+    return out.sort(function (a, b) {
+      return String(b.ev.start || "").localeCompare(String(a.ev.start || "")) || String(order(b)).localeCompare(String(order(a))) || (b.m.seriesNo || 0) - (a.m.seriesNo || 0);
+    });
+  }
+  function recentSection(model, matches) {
+    return matches.length ? '<section class="hub-section"><h2>Recent matches</h2><div class="hub-mlist">' + matches.slice(0, 12).map(function (x) { return matchRow(model, x.ev, x.m, { event: true }); }).join("") + "</div></section>" : "";
   }
 
   function pagePlayer(model, P) {
@@ -1491,24 +1897,26 @@
     var cur = P.latestTeam;
     var teams = {};
     P.entries.forEach(function (e) { if (e.teamKey) teams[e.teamKey] = e.team.name; });
-    var rk = overallRow(model, "players", P.key), ptsOf = {};
-    if (rk) rk.row.results.forEach(function (x) { ptsOf[x.ev.id] = x.pts; });
+    var rk = overallRow(model, "players", P.key);
     var rate = ratingBlocks(model, "players", P.key), hasRate = rate.rows.length > 0;
+    var strip = glance([rankGlance(rk, "players", P.key)].concat(rate.glance, [
+      ["Titles", String(titles.length), plural(P.entries.length, "tournament")]
+    ]));
     var box = infobox(P.name, logo(P.photo, P.name, "hub-logo--xl hub-avatar"), [
-      ["Ranking", rk ? '<a href="' + rankHref(BOARDS[0].key, "players", DEF_MONTHS) + '">#' + rk.row.rank + " " + esc(BOARDS[0].name) + "</a> · " + fmtPts(rk.row.pts) + " pts" : ""]].concat(rate.rows, [
       ["Alternate IDs", esc(names.join(", "))],
       ["Country", esc(P.country || "")],
       ["Latest team", cur ? '<a href="' + BASE + "/teams/" + esc(cur.key) + '">' + esc(cur.team.name) + "</a>" : ""],
       ["Teams", Object.keys(teams).map(function (k) { return '<a href="' + BASE + "/teams/" + esc(k) + '">' + esc(teams[k]) + "</a>"; }).join(", ")],
-      ["Tournaments", esc(P.entries.length)],
-      ["Titles", titles.length ? esc(titles.length) : ""]
-    ]));
-    var html = subnav("players") + head({ crumbs: [{ label: "Players", href: BASE + "/players" }, { label: P.name }], media: logo(P.photo, P.name, "hub-logo--lg hub-avatar"), eyebrow: "Player", title: P.name,
-      lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "" });
+      ["Tournaments", esc(P.entries.length)]
+    ]);
+    var html = subnav("players") + head({ crumbs: [{ label: "Players", href: BASE + "/players" }, { label: P.name }], media: logo(P.photo, P.name, "hub-logo--lg hub-avatar"), title: P.name,
+      lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "", extra: strip });
     html += '<div class="container hub-body hub-split"><div class="hub-main"><section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Team</th><th scope="col">Role</th><th scope="col">Place</th><th scope="col" class="num">Pts</th>' + (hasRate ? '<th scope="col" class="num">Rating</th>' : "") + "</tr></thead><tbody>" +
       P.entries.map(function (e) {
-        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + (e.teamKey ? teamLink(model, e.team, e.ev) : '<span class="hub-muted">—</span>') + "</td><td>" + esc(ROLE[e.role] || e.role || "") + (e.dnp ? ' <span class="hub-muted">(did not play)</span>' : "") + "</td><td>" + placeCell(e) + '</td><td class="num">' + (ptsOf[e.ev.id] != null ? fmtPts(ptsOf[e.ev.id]) : '<span class="hub-muted">—</span>') + "</td>" + (hasRate ? '<td class="num nowrap">' + rateCell(rate.evRate[e.ev.id]) + "</td>" : "") + "</tr>";
-      }).join("") + "</tbody></table></div></section>" + rate.charts + "</div>" + box + "</div>";
+        return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + (e.teamKey ? teamLink(model, e.team, e.ev) : '<span class="hub-muted">—</span>') + "</td><td>" + esc(ROLE[e.role] || e.role || "") + (e.dnp ? ' <span class="hub-muted">(did not play)</span>' : "") + "</td><td>" + placeCell(e) + "</td>" + ptsCell(rk, e.ev) + (hasRate ? '<td class="num nowrap">' + rateCell(rate.evRate[e.ev.id]) + "</td>" : "") + "</tr>";
+      }).join("") + "</tbody></table></div></section>" + rate.charts +
+      recentSection(model, recentMatches(P.entries.filter(function (e) { return !e.role || e.role === "starter" || (e.role === "substitute" && !e.dnp); }))) +
+      "</div>" + box + "</div>";
     return html;
   }
 
@@ -1521,18 +1929,22 @@
     dialog.innerHTML = matchDetail(model, x.ev, x.m);
     if (!dialog.open) { if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", ""); }
   }
+  /* Game-score column heading: the team's logo and full name (short codes like "TEAM" were unclear) */
+  function gameHead(t, ph) {
+    return '<span class="hub-gh">' + logo(t && t.logo, t ? t.name : "?", "hub-logo--xs") + "<span>" + esc(t ? t.name : ph || "TBD") + "</span></span>";
+  }
   function matchDetail(model, ev, m) {
     var live = isLive(m, ev.doc);
     var games = (m.games || []).filter(function (g) { return g.a != null || g.b != null; });
-    return '<div class="hub-dialog-inner"><div class="hub-dialog-head"><p class="eyebrow">' + esc(ev.name) + " · " + esc(m.stageName) + "</p>" +
+    return '<div class="hub-dialog-inner"><div class="hub-dialog-head"><p class="hub-dialog-sub">' + esc(ev.name) + " · " + esc(m.stageName) + "</p>" +
       '<h2 id="hub-match-title">' + esc(m.roundName || "Match") + (m.code ? ' <span class="hub-muted">' + esc(m.code) + "</span>" : "") + "</h2>" +
       '<button type="button" class="icon-btn hub-dialog-close" aria-label="Close" data-close>' + icon("close") + "</button></div>" +
       '<div class="hub-md-score">' +
       '<div class="hub-md-team' + (m.winner === "a" ? " is-win" : "") + '">' + logo(m.teamA && m.teamA.logo, m.teamA ? m.teamA.name : "?", "hub-logo--md") + "<span>" + esc(m.teamA ? m.teamA.name : m.placeholderA || "TBD") + "</span></div>" +
       '<div class="hub-md-num">' + (m.decided || live ? esc(score(m, "a")) + "<i>–</i>" + esc(score(m, "b")) : "vs") + "</div>" +
       '<div class="hub-md-team' + (m.winner === "b" ? " is-win" : "") + '">' + logo(m.teamB && m.teamB.logo, m.teamB ? m.teamB.name : "?", "hub-logo--md") + "<span>" + esc(m.teamB ? m.teamB.name : m.placeholderB || "TBD") + "</span></div></div>" +
-      '<p class="hub-md-meta">' + [live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : "", esc(m.formatLabel || ""), m.status === "forfeit" ? "Forfeit" : "", m.scheduledTime ? esc(m.scheduledDate + " · " + m.scheduledTime + (m.scheduledZone ? " " + m.scheduledZone : "")) : ""].filter(Boolean).join(" · ") + "</p>" +
-      (games.length ? '<table class="hub-table hub-table--games"><thead><tr><th scope="col">Game</th><th scope="col" class="num">' + esc(m.teamA ? m.teamA.shortName || m.teamA.name : "A") + '</th><th scope="col" class="num">' + esc(m.teamB ? m.teamB.shortName || m.teamB.name : "B") + "</th><th></th></tr></thead><tbody>" +
+      '<p class="hub-md-meta">' + [live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : "", esc(m.formatLabel || ""), m.status === "forfeit" ? "Forfeit" : "", localWhen(m) ? esc(localWhen(m) + (m.scheduledAt && ZONE ? " " + ZONE : "")) : ""].filter(Boolean).join(" · ") + "</p>" +
+      (games.length ? '<table class="hub-table hub-table--games"><thead><tr><th scope="col">Game</th><th scope="col" class="num">' + gameHead(m.teamA, m.placeholderA) + '</th><th scope="col" class="num">' + gameHead(m.teamB, m.placeholderB) + '</th><th><span class="sr-only">Overtime</span></th></tr></thead><tbody>' +
         games.map(function (g) {
           return "<tr><td>Game " + esc(g.number) + '</td><td class="num' + (g.winner === "a" ? " is-win" : "") + '">' + esc(g.a) + '</td><td class="num' + (g.winner === "b" ? " is-win" : "") + '">' + esc(g.b) + "</td><td>" + (g.overtime ? '<span class="hub-chip">OT</span>' : "") + "</td></tr>";
         }).join("") + "</tbody></table>" : '<p class="hub-muted">' + (m.decided ? "Game scores weren't recorded for this match." : "Game scores appear here as the match is played.") + "</p>") +
@@ -1548,19 +1960,7 @@
   /* --------------------------------------------------------------- render */
   function notFound(what) {
     setTitle("Not found");
-    return subnav("") + head({ eyebrow: "Tournament Hub", title: "We couldn't find that " + what, lead: 'It may have been renamed or not published yet. <a href="' + BASE + '">Back to the Tournament Hub</a>.' });
-  }
-
-  /* The site menu has both "Tournament Hub" and "Rankings"; mark the one this page belongs to. */
-  function syncNav() {
-    var onRk = location.pathname.indexOf(BASE + "/rankings") === 0;
-    Array.prototype.forEach.call(document.querySelectorAll(".main-nav a, #mobile-menu a"), function (a) {
-      var h = a.getAttribute("href");
-      if (h !== BASE && h !== BASE + "/rankings") return;
-      var on = h === BASE ? !onRk : onRk;
-      if (a.classList.contains("nav-link")) a.classList.toggle("is-active", on);
-      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-    });
+    return subnav("") + head({ title: "We couldn't find that " + what, lead: 'It may have been renamed or not published yet. <a href="' + BASE + '">Back to the Tournament Hub</a>.' });
   }
 
   var lastPath = "";
@@ -1569,13 +1969,14 @@
     if (state.status === "loading") return;
     if (!model || (!model.events.length && state.status !== "ok")) {
       root.innerHTML = subnav("") + head({
-        eyebrow: "Tournament Hub", title: state.status === "offline" ? "The Tournament Hub can't load right now" : "No tournaments published yet",
+        title: state.status === "offline" ? "The Tournament Hub can't load right now" : "No tournaments published yet",
         lead: state.status === "offline" ? "Check your connection and try again in a moment." : "Tournaments appear here as soon as they are published."
       });
       return;
     }
     var b = parseRoute(), html = "", after = null;
-    if (navigated) dirState = { q: "", ev: "", series: "", sort: "name" };
+    ptsView = null;
+    if (navigated) { dirState = { q: "", ev: "", series: "", sort: "recent" }; evState = { series: "", format: "", status: "" }; showAll = false; followId = ""; rankQ = ""; }
 
     /* Links from the old live-bracket site: /hub/e/<event>/... */
     if (b[0] === "e" && !b[1]) return go(BASE, true);
@@ -1590,7 +1991,9 @@
       return go(old.url + (rest[0] ? "/" + rest[0] : ""), true);
     }
 
+    if (!b.length && location.hash === "#all") return go(BASE + "/tournaments", true); /* old "All tournaments" link */
     if (!b.length) html = pageHome(model);
+    else if (b[0] === "tournaments") { if (b[1]) html = notFound("page"); else { html = pageTournaments(model); after = wireEventFilters; } }
     else if (b[0] === ORG_KEY) html = pageOrganizer(model);
     else if (b[0] === "rankings") {
       if (b[1] === "awards" && !b[2]) {
@@ -1598,9 +2001,11 @@
         html = pageAwards(model);
       } else if (b[1] === "rating" && RATING_ON) {
         html = (!b[2] || /^\dv\d$/.test(b[2])) && (!b[3] || b[3] === "players" || b[3] === "teams") && !b[4] ? pageRating(model, b[2] || "", b[3] === "teams" ? "teams" : "players") : notFound("rating");
+        after = wireRankFind;
       } else {
         var rb = boardOf(b[1] || BOARDS[0].key);
         html = rb && (!b[2] || b[2] === "players" || b[2] === "teams") && !b[3] ? pageRankings(model, rb, b[2] === "teams" ? "teams" : "players", monthsParam()) : notFound("ranking");
+        after = wireRankFind;
       }
     } else if (b[0] === "teams") {
       if (!b[1]) { html = directory(model, "teams"); after = wireSearch; }
@@ -1627,42 +2032,81 @@
       else {
         var st = (ev.doc.stages || []).filter(function (s) { return stageSlug(s) === b[2] || s.id === b[2]; })[0];
         html = st ? pageEventStage(model, ev, st) : notFound("stage");
+        if (st) after = wireFollow;
       }
     }
     root.innerHTML = html;
-    syncNav();
     if (after) after();
+    wireNavSelects();
+    wireFind();
     /* switching tabs or filters inside the rankings keeps the scroll position */
     var stay = navigated && lastPath.indexOf(BASE + "/rankings") === 0 && location.pathname.indexOf(BASE + "/rankings") === 0;
+    var first = !lastPath;
     lastPath = location.pathname;
     if (navigated) { if (!stay) window.scrollTo(0, 0); filterState = { t: "", s: "" }; }
+    /* links like /hub/rankings#how jump to that section */
+    if ((navigated || first) && location.hash) {
+      var tgt = document.getElementById(location.hash.slice(1));
+      if (tgt) window.scrollTo({ top: tgt.getBoundingClientRect().top + window.scrollY - 90, behavior: "instant" });
+    }
     if (openMatchId && dialog && dialog.open) openMatch(openMatchId);
   }
 
   /* ----------------------------------------------------------------- start */
   function anyLive() { return state.model && state.model.events.some(function (e) { return e.phase === "live"; }); }
+  function stamp() { return JSON.stringify(Object.keys(state.docs).map(function (k) { return state.docs[k].publishedAt; })) + (state.index ? state.index.publishedAt : ""); }
+
+  /* New data arrived: redraw the page but keep the visitor's place, filters and focus. */
+  function refreshView() {
+    if (findBusy()) { findDeferred = true; return; } /* don't wipe a search being typed */
+    var y = window.scrollY, active = document.activeElement && document.activeElement.id;
+    var searchVal = document.getElementById("hub-search") ? document.getElementById("hub-search").value : null;
+    var dialogOpen = dialog && dialog.open && !openMatchId; /* a points breakdown stays as it is */
+    render(false);
+    if (searchVal != null && document.getElementById("hub-search")) { var s = document.getElementById("hub-search"); s.value = searchVal; s.dispatchEvent(new Event("input")); }
+    if (active && document.getElementById(active) && !dialogOpen) document.getElementById(active).focus();
+    window.scrollTo(0, y);
+  }
+
+  /* The last data this browser saw, so the Hub appears instantly on the next
+     visit while fresh data loads in the background. */
+  var CACHE_KEY = "hub-cache-v1";
+  function saveCache() {
+    if (state.status !== "ok" || !state.index) return;
+    try {
+      var keep = {};
+      state.index.events.forEach(function (s) { if (state.docs[s.id]) keep[s.id] = state.docs[s.id]; });
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ index: state.index, docs: keep }));
+    } catch (e) { try { localStorage.removeItem(CACHE_KEY); } catch (e2) {} }
+  }
+  function readCache() {
+    try {
+      var c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      if (!c || !c.index || !Array.isArray(c.index.events) || !c.docs) return false;
+      state.index = c.index; state.docs = c.docs; state.status = "ok"; state.model = buildModel();
+      return true;
+    } catch (e) { return false; }
+  }
+
   var timer = null;
   function schedule() {
     clearTimeout(timer);
     timer = setTimeout(function () {
       if (document.hidden) return schedule();
-      var before = JSON.stringify(Object.keys(state.docs).map(function (k) { return state.docs[k].publishedAt; })) + (state.index ? state.index.publishedAt : "");
+      var before = stamp();
       loadAll(false).then(function () {
-        var now = JSON.stringify(Object.keys(state.docs).map(function (k) { return state.docs[k].publishedAt; })) + (state.index ? state.index.publishedAt : "");
-        if (now !== before) {
-          /* keep the user's place and any filter while the page refreshes */
-          var y = window.scrollY, active = document.activeElement && document.activeElement.id;
-          var searchVal = document.getElementById("hub-search") ? document.getElementById("hub-search").value : null;
-          render(false);
-          if (searchVal != null && document.getElementById("hub-search")) { var s = document.getElementById("hub-search"); s.value = searchVal; s.dispatchEvent(new Event("input")); }
-          if (active && document.getElementById(active)) document.getElementById(active).focus();
-          window.scrollTo(0, y);
-        }
+        if (stamp() !== before) { saveCache(); refreshView(); }
         schedule();
       });
     }, anyLive() ? 5000 : 30000);
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { clearTimeout(timer); timer = setTimeout(function () { schedule(); }, 0); } });
 
-  loadAll(true).then(function () { render(false); schedule(); });
+  if (readCache()) {
+    render(false);
+    var before = stamp();
+    loadAll(false).then(function () { saveCache(); if (stamp() !== before) refreshView(); schedule(); });
+  } else {
+    loadAll(true).then(function () { saveCache(); render(false); schedule(); });
+  }
 })();

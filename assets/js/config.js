@@ -275,7 +275,6 @@ window.SITE = {
     { page: "home",        label: "Home",        href: "/" },
     { page: "mecs-regionals", label: "MECS",     href: "/mecs-regionals" },
     { page: "hub",         label: "Tournament Hub", href: "/hub" },
-    { page: "rankings",    label: "Rankings",    href: "/hub/rankings" },
     { page: "who-we-are",  label: "About",       href: "/who-we-are" },
     { page: "join-us",     label: "Join Us",     href: "/join-us" },
     {

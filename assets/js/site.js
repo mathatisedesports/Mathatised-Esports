@@ -98,6 +98,7 @@
     external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
     play: '<path d="M7 4v16l13-8z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     kick: '<path d="M4 3h5v6h2V6h2V3h7v6h-3v2h-2v2h2v2h3v6h-7v-3h-2v-3H9v6H4z"/>'
   };
   function icon(name, cls) {
