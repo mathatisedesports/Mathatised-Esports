@@ -21,7 +21,7 @@ It's a plain static site: HTML, CSS and vanilla JavaScript. There's **no build s
 ### Right after your first deploy
 
 1. **Activate the forms (one-time).** Submit any form on the live site once (for example, the Contact form). FormSubmit then emails an **"Activate Form"** link to `mathatisedesports@gmail.com`. Click it. Messages only start arriving after this step. Also check the spam folder.
-2. **Link previews.** Each page's `<head>` points its share image, `og:url` and canonical link at `https://mathatised-esports.vercel.app`. If you move to a custom domain, find-and-replace that address in all `.html` files.
+2. **Link previews.** Each page's `<head>` points its share image, `og:url` and canonical link at `https://mathatisedesports.com`. If you move to a custom domain, find-and-replace that address in all `.html` files.
 
 ---
 
@@ -97,8 +97,8 @@ Every page has an "Ask us" button that opens a chat assistant.
 The same assistant answers `/ask` in the Discord server. Code: `api/discord.mjs` (endpoint) and `api/_discord.js` (logic); the shared answering code is `api/_assistant.js`.
 
 - Vercel environment variables: `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN` (plus `GEMINI_API_KEY`). Optional: `SETUP_KEY` (a long random password, at least 16 characters) to unlock the setup page.
-- Discord Developer Portal: **Bot → Message Content Intent** must be on; **Interactions Endpoint URL** is `https://mathatised-esports.vercel.app/api/discord`.
-- After any change to the command, open `https://mathatised-esports.vercel.app/api/discord?setup=<SETUP_KEY>` once. It registers `/ask` and checks every connection (keys, channels, permissions). Without a matching `SETUP_KEY` the page is locked, so nobody else can run it.
+- Discord Developer Portal: **Bot → Message Content Intent** must be on; **Interactions Endpoint URL** is `https://mathatisedesports.com/api/discord`.
+- After any change to the command, open `https://mathatisedesports.com/api/discord?setup=<SETUP_KEY>` once. It registers `/ask` and checks every connection (keys, channels, permissions). Without a matching `SETUP_KEY` the page is locked, so nobody else can run it.
 - Choose where `/ask` can be used in Discord: **Server Settings → Integrations → the bot → Commands**.
 - `package.json` only exists to install `@vercel/functions` for the bot. There is still no build step.
 
@@ -113,7 +113,7 @@ The Liquipedia-style section: organizer page, series pages, tournament pages (ov
 - Page: `hub.html` serves every `/hub/...` address (`vercel.json` rewrite). Code: `assets/js/hub.js`, styles: `assets/css/hub.css`.
 - Data API (the tool writes, everyone reads): `api/site.js` (list of events), `api/event.js` (one event), `api/logo.js` (images), shared helpers in `api/_store.js`. Storage is an Upstash Redis database.
 - Vercel environment variables: `KV_REST_API_URL` and `KV_REST_API_TOKEN` (added automatically when the Upstash database is connected to this project) and `PUBLISH_KEY` (the same key as in the tool's *Public Site* screen).
-- In the tool, *Public Site → Site address* is `https://mathatised-esports.vercel.app`.
+- In the tool, *Public Site → Site address* is `https://mathatisedesports.com`.
 - Grouping into series, official names and extra dates: `hub` in `assets/js/config.js`. New tournaments from the tool sort themselves into a series by name.
 - Who is who across tournaments comes from the tool's **Profiles** (tool v1.11.0+): every player/team carries `profileId`, `profileName` and other names, so merges, alternate IDs and team rebrands made in the tool show up here automatically, and old addresses (former names) forward to the current page.
 - The **Player & team pages** rule (tool: Public Site page) arrives as `visibility` in `/api/site`: below the minimum number of tournaments, a page shows a short "not public yet" notice and is left out of the Teams/Players lists.

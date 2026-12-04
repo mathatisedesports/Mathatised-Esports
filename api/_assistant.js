@@ -17,7 +17,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const SITE_URL = (process.env.SITE_URL || "https://mathatised-esports.vercel.app").replace(/\/$/, "");
+const SITE_URL = (process.env.SITE_URL || "https://mathatisedesports.com").replace(/\/$/, "");
 const DISCORD_INVITE = "https://discord.gg/EbATfBadDv";
 
 /* Free-tier models, tried in order. If one is busy, over its daily limit or

@@ -1215,7 +1215,7 @@
   function setTitle(t, desc) {
     document.title = (t ? t + " | " : "") + "Tournament Hub | Mathatised Esports";
     var link = document.querySelector('link[rel="canonical"]');
-    if (link) link.setAttribute("href", "https://mathatised-esports.vercel.app" + location.pathname.replace(/\/+$/, ""));
+    if (link) link.setAttribute("href", "https://mathatisedesports.com" + location.pathname.replace(/\/+$/, ""));
     if (desc) { var m = document.querySelector('meta[name="description"]'); if (m) m.setAttribute("content", desc); }
   }
 
@@ -1506,7 +1506,7 @@
       ["Tournaments", esc(model.events.length)],
       ["Teams", esc(nTeams)],
       ["Players", esc(nPlayers)],
-      ["Website", '<a href="/">mathatised-esports.vercel.app</a>'],
+      ["Website", '<a href="/">mathatisedesports.com</a>'],
       ["Contact", SITE.email ? '<a href="mailto:' + esc(SITE.email) + '">' + esc(SITE.email) + "</a>" : ""],
       ["Socials", socials]
     ]);

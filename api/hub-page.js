@@ -15,7 +15,7 @@ const vm = require('node:vm');
 const { redis, pipeline } = require('./_store');
 
 const ROOT = path.join(__dirname, '..');
-const SITE_URL = 'https://mathatised-esports.vercel.app';
+const SITE_URL = 'https://mathatisedesports.com';
 const HUB = '/hub';
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const HASH = /^\/api\/logo\?h=([a-f0-9]{16,64})$/;

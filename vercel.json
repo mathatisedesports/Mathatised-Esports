@@ -3,6 +3,8 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
+    { "source": "/:path((?!api/).*)", "has": [{ "type": "host", "value": "mathatised-esports.vercel.app" }], "destination": "https://mathatisedesports.com/:path", "permanent": true },
+    { "source": "/:path((?!api/).*)", "has": [{ "type": "host", "value": "www.mathatisedesports.com" }], "destination": "https://mathatisedesports.com/:path", "permanent": true },
     { "source": "/mecs-apac", "destination": "/mecs-regionals", "permanent": true },
     { "source": "/mecs-apac.html", "destination": "/mecs-regionals", "permanent": true },
     { "source": "/competitions", "destination": "/hub", "permanent": true },
