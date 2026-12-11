@@ -252,6 +252,9 @@ window.SITE = {
                            gives half of it, a big upset nearly all of it).
                    points: false = the rating is shown but doesn't change
                            ranking points.
+                   Whether visitors SEE the rating is a switch in the tool:
+                   Public site → Skill rating. Off = rankings only (the rating
+                   is still worked out and still changes ranking points).
     ------------------------------------------------------------------------- */
     rankings: {
       months: 0,

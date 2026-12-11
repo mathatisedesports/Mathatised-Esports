@@ -108,6 +108,8 @@
     return getJSON("/api/site").then(function (index) {
       if (!index || !Array.isArray(index.events)) { changed = state.status !== "empty"; state.status = "empty"; state.index = null; return; }
       if (!state.index || state.index.publishedAt !== index.publishedAt) changed = true;
+      /* the tool's Public site switches (page minimum, skill rating) also redraw the Hub */
+      else if (JSON.stringify(state.index.visibility || null) !== JSON.stringify(index.visibility || null)) changed = true;
       state.index = index;
       /* forget events the tool no longer publishes */
       var listed = {};
@@ -610,6 +612,9 @@
   var R0 = num(EL.start, 1000), EK = num(EL.k, 32), EK_NEW = num(EL.newK, 48), E_NEWN = num(EL.newSeries, 5);
   var F_SCALE = num(EF.scale, 400) || 400, F_MIN = num(EF.min, 0.75), F_MAX = num(EF.max, 1.5);
   var UPSET = num(EL.upset, 10), RATING_ON = EL.show !== false, ELO_POINTS = RATING_ON && EL.points !== false;
+  /* Tool → Public site → "Show skill rating on the website". Off (or not sent) = the rating
+     is still worked out and still feeds ranking points, but visitors don't see it. */
+  function ratingShown(model) { return RATING_ON && !!(model && model.visibility && model.visibility.showRating === true); }
   var FORMAT_ORDER = ["1v1", "2v2", "3v3", "4v4"];
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function winChance(ra, rb) { return 1 / (1 + Math.pow(10, (rb - ra) / 400)); }
@@ -773,7 +778,7 @@
   }
   /* "Points | Rating" switch at the top of every rankings page */
   function rankMode(model, mode, kind) {
-    if (!RATING_ON) return "";
+    if (!ratingShown(model)) return "";
     return seg("Ranking type", [["points", "Points", rankHref(BOARDS[0].key, kind, DEF_MONTHS)], ["rating", "Rating", rateLink(model, kind)]], mode);
   }
   function rankHead(lead) { return subnav("rankings") + head({ compact: true, title: "Rankings", lead: lead, share: true }); }
@@ -1042,7 +1047,7 @@
   /* Infobox rows + chart section for a player's or team's ratings */
   function ratingBlocks(model, kind, key) {
     var rows = [], charts = "", evRate = {}, glance = [];
-    if (!RATING_ON) return { rows: rows, charts: charts, evRate: evRate, glance: glance };
+    if (!ratingShown(model)) return { rows: rows, charts: charts, evRate: evRate, glance: glance };
     ratedFormats(model).forEach(function (f) {
       if (kind === "teams" && f === "1v1") return;
       var all = ratingRows(model, kind, f), r = has(all.byKey, key) ? all.byKey[key] : null;
@@ -2330,6 +2335,11 @@
       if (b[1] === "awards" && !b[2]) {
         if (!AWARDS_ON) return go(BASE + "/rankings", true); /* awards switched off in config.js */
         html = pageAwards(model);
+      } else if (b[1] === "rating" && RATING_ON && !ratingShown(model)) {
+        /* rating hidden in the tool: show the points rankings here instead (no redirect, so
+           an old saved copy of the data can't send someone away before the fresh data arrives) */
+        html = pageRankings(model, BOARDS[0], b[3] === "teams" ? "teams" : "players", DEF_MONTHS);
+        after = wireRankFind;
       } else if (b[1] === "rating" && RATING_ON) {
         /* a format only exists if some tournament is played in it (rated, or still going) */
         var knownF = !b[2] || ratedFormats(model).indexOf(b[2]) > -1 || model.events.some(function (e) { return e.format === b[2]; });
@@ -2393,7 +2403,7 @@
 
   /* ----------------------------------------------------------------- start */
   function anyLive() { return state.model && state.model.events.some(function (e) { return e.phase === "live"; }); }
-  function stamp() { return JSON.stringify(Object.keys(state.docs).map(function (k) { return state.docs[k].publishedAt; })) + (state.index ? state.index.publishedAt : ""); }
+  function stamp() { return JSON.stringify(Object.keys(state.docs).map(function (k) { return state.docs[k].publishedAt; })) + (state.index ? state.index.publishedAt + JSON.stringify(state.index.visibility || null) : ""); }
 
   /* New data arrived: redraw the page but keep the visitor's place, filters and focus. */
   function refreshView() {
@@ -2460,6 +2470,20 @@
     clearTimeout(timer);
     tick(); /* back on the tab: check for new results straight away */
   });
+
+  /* Server use only (api/_hub-engine.js): hand the same ranking and rating maths to the
+     website's server (rankings for stream overlays, the Discord update, casting notes)
+     instead of drawing pages. Never set in a browser. */
+  if (typeof window.HUB_HEADLESS === "function") {
+    window.HUB_HEADLESS({
+      build: function (index, docs) { state.index = index; state.docs = docs || {}; state.status = "ok"; return buildModel(); },
+      boards: BOARDS, defMonths: DEF_MONTHS, inactiveMonths: INACTIVE_MONTHS, newSeries: E_NEWN,
+      boardEvents: boardEvents, computeRanking: computeRanking, rankActive: rankActive, samePts: samePts, inBoard: inBoard,
+      ratingOf: ratingOf, ratingRows: ratingRows, ratedFormats: ratedFormats, ratingShown: ratingShown, winChance: winChance,
+      evDate: evDate, isInactive: isInactive, lastPlayed: lastPlayed, safeImg: safeImg, score: score, fmtPts: fmtPts, ordinal: ordinal
+    });
+    return;
+  }
 
   if (readCache()) {
     render(false);

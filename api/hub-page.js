@@ -116,18 +116,20 @@ function describe(parts, index, docs, site) {
   // Same as hub.js: while the visibility rule is on, people with too few tournaments get no own page.
   const vis = index.visibility || {};
   const hidden = (n) => vis.enabled && n < (vis.minTournaments || 1);
+  // Tool → Public site → "Show skill rating on the website" (off = rankings only).
+  const rated = vis.showRating === true;
   const [a, b] = parts;
 
   if (!a) return null;
   if (a === 'tournaments' && !b) return { title: 'Tournaments', desc: 'Every Mathatised Esports tournament: live, upcoming and finished, with champions and prize pools.' };
   if (a === 'rankings') {
-    if (b === 'rating') return { title: 'Skill rating', desc: 'The Mathatised Esports skill rating for players and teams: it goes up with every series won and down with every series lost.' };
+    if (b === 'rating' && rated) return { title: 'Skill rating', desc: 'The Mathatised Esports skill rating for players and teams: it goes up with every series won and down with every series lost.' };
     const boards = ((hub.rankings || {}).boards) || [];
     const board = boards.find((x) => x.key === b);
     return { title: `${board && board.key !== 'overall' ? board.name + ' ' : ''}Rankings`, desc: 'Player and team rankings from every Mathatised Esports tournament. Tap any points total to see how it was earned.' };
   }
   if ((a === 'teams' || a === 'players') && !b) {
-    return { title: a === 'teams' ? 'Teams' : 'Players', desc: `Every ${a === 'teams' ? 'team' : 'player'} that has played a Mathatised Esports tournament, with results, titles and ratings.` };
+    return { title: a === 'teams' ? 'Teams' : 'Players', desc: `Every ${a === 'teams' ? 'team' : 'player'} that has played a Mathatised Esports tournament, with results, titles and ${rated ? 'ratings' : 'rankings'}.` };
   }
 
   if (a === 'teams' && b) {
@@ -146,7 +148,7 @@ function describe(parts, index, docs, site) {
     if (!n || hidden(n)) return null;
     return {
       title: name,
-      desc: `${name} on the Mathatised Esports Tournament Hub: ${plural(n, 'tournament')}${titles.length ? `, ${plural(titles.length, 'title')} (${titles.join(', ')} Champion)` : ''}. Results, roster, ranking and rating.`,
+      desc: `${name} on the Mathatised Esports Tournament Hub: ${plural(n, 'tournament')}${titles.length ? `, ${plural(titles.length, 'title')} (${titles.join(', ')} Champion)` : ''}. Results, roster and ranking${rated ? ' and rating' : ''}.`,
       image: logo,
     };
   }
@@ -175,7 +177,7 @@ function describe(parts, index, docs, site) {
     if (!n || hidden(n)) return null;
     return {
       title: name,
-      desc: `${name}${team ? ` (${team})` : ''} on the Mathatised Esports Tournament Hub: ${plural(n, 'tournament')}${titles.length ? `, ${plural(titles.length, 'title')}` : ''}. Results, ranking and rating.`,
+      desc: `${name}${team ? ` (${team})` : ''} on the Mathatised Esports Tournament Hub: ${plural(n, 'tournament')}${titles.length ? `, ${plural(titles.length, 'title')}` : ''}. Results and ranking${rated ? ' and rating' : ''}.`,
       image: photo,
     };
   }

@@ -26,7 +26,9 @@
   "functions": {
     "api/hub-page.js": { "includeFiles": "{hub.html,assets/js/config.js}", "maxDuration": 10 },
     "api/chat.js": { "includeFiles": "api/knowledge/**", "maxDuration": 30 },
-    "api/discord.mjs": { "includeFiles": "api/knowledge/**", "maxDuration": 30 }
+    "api/discord.mjs": { "includeFiles": "api/knowledge/**", "maxDuration": 30 },
+    "api/rankings.js": { "includeFiles": "assets/js/{config,hub}.js", "maxDuration": 15 },
+    "api/studio.js": { "includeFiles": "assets/js/{config,hub}.js", "maxDuration": 60 }
   },
   "headers": [
     {
