@@ -4,7 +4,8 @@
 // Mathatised Discord bot, so the tool needs no keys of its own:
 //   { action: "recap", tournamentId }        -> a Discord rankings update after a finished event (draft only)
 //   { action: "channels" }                   -> the Discord channels the bot can see
-//   { action: "post", channelId, text }      -> posts the (checked, maybe edited) update as the bot
+//   { action: "recap", tournamentId, tone }  -> tone: hype (default) | calm | short
+//   { action: "post", channelId, text, image? } -> posts the (checked, maybe edited) update as the bot, optional PNG (base64)
 //   { action: "notesPlan", tournamentId }    -> the sections the casting notes will have
 //   { action: "notes", tournamentId, item }  -> one written section of casting notes
 // Every fact is worked out by the Hub's own maths (api/_hub-engine.js); the AI only writes.
@@ -41,14 +42,22 @@ const RULES = [
   'Never mention "Elo", "MMR", "rating" or any rating number unless the FACTS contain a "ratings" section with numbers. A "favourite" or "winnerChance" may be described in words (favourites, underdogs, against the odds), never as a rating.',
 ];
 
-const RECAP_SYSTEM = [
+// How the update sounds. Every tone must read like a real person from the community wrote it.
+const HUMAN = 'Sound like a real person from the community typing it, not an AI or a press release: natural rhythm, a mix of short and longer sentences, contractions (they\'re, didn\'t), a little personality and warmth, the odd aside. Do NOT use stock phrases such as "buckle up", "in a stunning turn of events", "let\'s dive in", "without further ado", "the stage is set", "a testament to", "showcasing", "it\'s worth noting", "in conclusion". Not every line is an exclamation. Never stack emojis.';
+const TONES = {
+  hype: 'Tone: hyped and excited, like a caster who loved watching it, but believable. Energy comes from vivid verbs (storms up, leapfrogs, dethrones, holds onto the crown) and from the facts themselves, not from capital letters or exclamation marks everywhere. 3 to 6 emojis in the whole post (🏆 📈 📉 🔥 👑 🚀), placed where they mean something. Length: 1,200 to 3,000 characters.',
+  calm: 'Tone: friendly and relaxed, like a community manager giving a clear round-up. Light enthusiasm, at most 3 emojis. Length: 1,000 to 2,500 characters.',
+  short: 'Tone: upbeat but brief. Keep only the headline story, the podium, the biggest climbers and the new top 5. 2 or 3 emojis. Length: 500 to 1,100 characters.',
+};
+const recapSystem = (tone) => [
   'You are the voice of Mathatised Esports, writing the official rankings update that the Mathatised bot posts in Discord right after a tournament ends.',
-  'Style: a hyped, stylish esports broadcaster. Vivid verbs (storms, climbs, leapfrogs, dethrones, holds the crown), short punchy lines, a few well-placed emojis (🏆 📈 📉 🔥 ⚡ 👑 🚀), never cringe, never repetitive. It must feel hand-written, not like a template.',
+  TONES[tone] || TONES.hype,
+  HUMAN,
   ...RULES,
   'Discord formatting only: one title line starting with "# ", section lines starting with "## ", **bold** for names and numbers, lines starting with "- " for lists, at most one "> " highlight quote. No tables, no code blocks, no @mentions.',
   'Structure: (1) title with the tournament name; (2) one or two sentences on the champion and how the event went; (3) the podium; (4) for each ranking table, a "## " section: did the leader hold on or was there a new #1, the biggest climbers with how many spots they jumped and who they overtook (use "passed" only when listed), new entries, notable drops (kindly), and the top 5 now with points; (5) giant-killing upsets if any; (6) a ratings section ONLY if the FACTS have one; (7) a final line pointing to the full rankings at the rankingsUrl, written as a plain link.',
   'Ranks are "#3", spots are "up 4 spots". Points with one decimal at most. Tied ranks: say "tied".',
-  'Length: 1,200 to 3,200 characters. Write in English.',
+  'Vary how each section starts. Finish with a short, warm line to the players and the community before the rankings link. Write in English.',
 ].join('\n');
 
 const NOTES_SYSTEM = [
@@ -62,14 +71,21 @@ const NOTES_SYSTEM = [
 ].join('\n');
 
 /* ----------------------------------------------------------------- Discord */
-async function discord(method, path, body) {
+async function discord(method, path, body, file) {
   const token = process.env.DISCORD_BOT_TOKEN;
   if (!token) throw new HttpError(503, 'discord_not_configured');
-  const r = await fetch(DISCORD_API + path, {
-    method,
-    headers: { Authorization: 'Bot ' + token, 'Content-Type': 'application/json', 'User-Agent': `DiscordBot (${SITE_URL}, 1.0)` },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const headers = { Authorization: 'Bot ' + token, 'User-Agent': `DiscordBot (${SITE_URL}, 1.0)` };
+  let payload;
+  if (file) {
+    // A picture goes with the message: multipart, the message itself as payload_json.
+    payload = new FormData();
+    payload.append('payload_json', JSON.stringify({ ...body, attachments: [{ id: 0, filename: file.name }] }));
+    payload.append('files[0]', new Blob([file.bytes], { type: 'image/png' }), file.name);
+  } else if (body) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  const r = await fetch(DISCORD_API + path, { method, headers, body: payload });
   if (!r.ok) {
     const code = r.status === 403 ? 'discord_no_permission' : r.status === 404 ? 'discord_channel_not_found' : r.status === 429 ? 'discord_busy' : 'discord_failed';
     throw new HttpError(r.status === 403 || r.status === 404 ? 400 : 502, code);
@@ -109,7 +125,8 @@ module.exports = handler(['POST'], async (req, res) => {
       if (!data) throw new HttpError(404, 'not_published');
       const facts = recapFacts(data, tid);
       if (facts.error) return res.status(200).json({ ok: false, message: facts.error });
-      const text = await write(RECAP_SYSTEM, facts, 6144);
+      const tone = TONES[body.tone] ? body.tone : 'hype';
+      const text = await write(recapSystem(tone), facts, 6144);
       return res.status(200).json({ ok: true, text, facts });
     }
     case 'channels': {
@@ -128,10 +145,17 @@ module.exports = handler(['POST'], async (req, res) => {
       const text = String(body.text || '').trim();
       if (!SNOWFLAKE.test(channelId)) throw new HttpError(400, 'invalid_channel');
       if (!text || text.length > 12000) throw new HttpError(400, 'invalid_text');
+      // Optional picture (PNG, base64) posted with the last message, under the text.
+      let file = null;
+      if (body.image) {
+        const bytes = Buffer.from(String(body.image).replace(/^data:image\/png;base64,/, ''), 'base64');
+        if (bytes.length < 100 || bytes.length > 3 * 1024 * 1024 || bytes.readUInt32BE(0) !== 0x89504e47) throw new HttpError(400, 'invalid_image');
+        file = { name: 'rankings.png', bytes };
+      }
       const parts = chunks(text);
       let first = null;
-      for (const content of parts) {
-        const msg = await discord('POST', `/channels/${channelId}/messages`, { content, allowed_mentions: { parse: [] } });
+      for (const [i, content] of parts.entries()) {
+        const msg = await discord('POST', `/channels/${channelId}/messages`, { content, allowed_mentions: { parse: [] } }, i === parts.length - 1 ? file : null);
         if (!first && msg) first = msg;
       }
       return res.status(200).json({ ok: true, messages: parts.length, url: first && first.guild_id ? `https://discord.com/channels/${first.guild_id}/${channelId}/${first.id}` : null });
