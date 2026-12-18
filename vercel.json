@@ -20,13 +20,15 @@
     { "source": "/assets/docs/mecs-rules-and-regulations.pdf", "destination": "/assets/docs/mathatised-esports-rules-and-regulations.pdf", "permanent": true }
   ],
   "rewrites": [
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/hub", "destination": "/api/hub-page" },
     { "source": "/hub/:path*", "destination": "/api/hub-page?p=:path*" }
   ],
   "functions": {
     "api/hub-page.js": { "includeFiles": "{hub.html,assets/js/config.js}", "maxDuration": 10 },
-    "api/chat.js": { "includeFiles": "api/knowledge/**", "maxDuration": 30 },
-    "api/discord.mjs": { "includeFiles": "api/knowledge/**", "maxDuration": 30 },
+    "api/chat.js": { "includeFiles": "{api/knowledge/**,assets/js/config.js,assets/js/hub.js}", "maxDuration": 30 },
+    "api/discord.mjs": { "includeFiles": "{api/knowledge/**,assets/js/config.js,assets/js/hub.js}", "maxDuration": 30 },
+    "api/sitemap.js": { "includeFiles": "assets/js/{config,hub}.js", "maxDuration": 15 },
     "api/rankings.js": { "includeFiles": "assets/js/{config,hub}.js", "maxDuration": 15 },
     "api/studio.js": { "includeFiles": "assets/js/{config,hub}.js", "maxDuration": 60 }
   },

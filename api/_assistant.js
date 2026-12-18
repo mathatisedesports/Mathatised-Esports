@@ -260,6 +260,24 @@ async function getRegionalsSchedule() {
 }
 
 /* ---------------------------------------------------------------------------
+   Today's matches and latest results, from the Tournament Hub's own data
+   (api/_hub-live.js). Small and bounded; never holds up an answer for long.
+--------------------------------------------------------------------------- */
+let hubCache = { at: 0, text: "" };
+async function getHubToday() {
+  if (Date.now() - hubCache.at < 60 * 1000) return hubCache.text;
+  try {
+    const live = require("./_hub-live.js");
+    const c = await Promise.race([live.loadData(), new Promise((r, x) => setTimeout(() => x(new Error("slow")), 3000))]);
+    hubCache = { at: Date.now(), text: c ? live.assistantBlock(c.E, c.model, Date.now(), 2500) : "" };
+  } catch (e) {
+    console.warn("[assistant] tournament hub data unavailable:", e.message);
+    hubCache = { at: Date.now() - 45 * 1000, text: hubCache.text }; /* try again in about 15 seconds */
+  }
+  return hubCache.text;
+}
+
+/* ---------------------------------------------------------------------------
    Prompt
 --------------------------------------------------------------------------- */
 /* Ideas for how to open an answer. One is picked at random for each answer so
@@ -271,7 +289,7 @@ const OPENERS = [
   null, null, null, null /* null = no opener: jump straight into the answer */
 ];
 
-function systemPrompt(announcements, surface, schedule, showRating) {
+function systemPrompt(announcements, surface, schedule, showRating, hubToday) {
   const now = new Date();
   const today = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const discord = surface === "discord";
@@ -316,7 +334,8 @@ function systemPrompt(announcements, surface, schedule, showRating) {
     "- For rule questions, explain what happens in plain words, mention the rule number (for example 'Rule 4.7'), and add briefly that the admins always have the final say.",
     "",
     "Matches, teams, results and schedules (follow these strictly, even when it means saying you don't know):",
-    "- Only state a matchup, opponent, match time, result, score, standing, seeding or bracket position if it is written word for word in the KNOWLEDGE or an announcement. Copy it exactly as written, including the time and time zone. Never work it out, convert it or fill in gaps yourself.",
+    "- Only state a matchup, opponent, match time, result, score, standing, seeding or bracket position if it is written word for word in the KNOWLEDGE, the TOURNAMENT HUB section or an announcement. Copy it exactly as written, including the time and time zone. Never work it out, convert it or fill in gaps yourself.",
+    "- The TOURNAMENT HUB section is live data from the website's Tournament Hub (newer than the announcements for scores and match times). Its 'Page:' paths can be given as links, e.g. [bracket](/hub/mecs-regionals/eu-i). For anything not in it, point to /hub/schedule (today's and this week's matches) or the tournament's page.",
     "- If something depends on a match that hasn't been played or hasn't had its result posted yet (for example 'who will Team X face next?'), say it isn't decided yet. If an announcement says what it depends on (like 'winner of Series 3'), you may say that, nothing more.",
     "- Never predict or hint at who will win, who will advance, a score, a final placement or a champion. Not even as a joke or 'if I had to guess'. Don't rank, compare or rate teams or players.",
     "- Hypothetical questions ('if Team X wins, who do they play?', 'what happens if we lose?'): answer only from the format rules (for example 'in double elimination a loss sends you to the lower bracket'). Never name specific opponents unless an announcement states them.",
@@ -353,6 +372,9 @@ function systemPrompt(announcements, surface, schedule, showRating) {
     "",
     "MECS REGIONALS SCHEDULE (worked out from the official schedule; exact dates, trust these):",
     schedule || "(not available right now: say there's a new MECS Regional every weekend and point to /mecs-regionals#schedule)",
+    "",
+    "TOURNAMENT HUB: LIVE MATCHES, NEXT 24 HOURS AND LATEST RESULTS (live from the website; exact, trust these):",
+    hubToday || "(not available right now: point to /hub/schedule for today's matches)",
     "",
     "DISCORD ANNOUNCEMENTS (from staff-only channels, newest first; pinned posts always included):",
     announcements || "(none available right now)"
@@ -463,17 +485,19 @@ async function answer(contents, surface) {
   let announcements = "";
   let schedule = "";
   let showRating = false;
+  let hubToday = "";
   await Promise.all([
     getRatingShown().then((on) => { showRating = on; }),
+    getHubToday().then((t) => { hubToday = t; }).catch(() => {}),
     getAnnouncements().then((t) => { announcements = t; }).catch((e) => console.warn("[assistant] announcements failed", e.message)),
     getRegionalsSchedule().then((t) => { schedule = t; }).catch(() => {})
   ]);
-  const system = systemPrompt(announcements, surface, schedule, showRating);
+  const system = systemPrompt(announcements, surface, schedule, showRating, hubToday);
 
   let lastStatus = 503;
   for (const model of MODELS) {
     const r = await askGemini(model, key, system, contents);
-    if (r.ok) return /\[\[REFUSE\]\]/.test(r.text) ? { ok: true, refused: true, text: OFF_TOPIC } : { ok: true, text: tidyAnswer(r.text, r.truncated, announcementLinks(announcements)) };
+    if (r.ok) return /\[\[REFUSE\]\]/.test(r.text) ? { ok: true, refused: true, text: OFF_TOPIC } : { ok: true, text: tidyAnswer(r.text, r.truncated, announcementLinks(announcements).concat(announcementLinks(hubToday))) };
     if (r.blocked) return { ok: true, refused: true, text: OFF_TOPIC };
     lastStatus = r.status;
     /* Bad key or bad request: trying other models won't help */

@@ -14,7 +14,7 @@ const vm = require('node:vm');
 const { redis, pipeline } = require('./_store');
 
 const ROOT = path.join(__dirname, '..');
-const SITE_URL = 'https://mathatisedesports.com';
+const SITE_URL = (process.env.SITE_URL || 'https://mathatisedesports.com').replace(/\/$/, '');
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /* ------------------------------------------------------------------ engine */

@@ -487,13 +487,30 @@
 
     /* Latest champions from the Tournament Hub (hidden until the data loads) */
     "hub-recent": function (el) {
+      /* The tournament's own Hub address (/hub/<series>/<event>), worked out with the same
+         rule as hub.js: its series from config.js, then a short name. */
+      function hubEventUrl(slug, name, cfg) {
+        var slugify = function (t) { return String(t || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "item"; };
+        var text = String(name + " " + slug).toLowerCase().trim(), series = cfg.series || "other";
+        if (!cfg.series) {
+          (SITE.hub && SITE.hub.series || []).some(function (s) {
+            return (s.match || []).some(function (w0) {
+              var w = String(w0), hit = w.length > 2 && w.charAt(0) === "/" && w.charAt(w.length - 1) === "/" ? new RegExp(w.slice(1, -1), "i").test(text) : text.indexOf(w.toLowerCase()) > -1;
+              if (hit) series = s.key;
+              return hit;
+            });
+          });
+        }
+        var path = slugify(cfg.path || String(slug).replace(new RegExp("^" + series + "-"), "").replace(/^mecs-(?=.)/, ""));
+        return "/hub/" + series + "/" + path;
+      }
       hubStats().then(function (s) {
         if (!s || !s.recent || !s.recent.length) return;
         var names = (SITE.hub && SITE.hub.events) || {};
         el.innerHTML = '<h3 class="recent-title">Latest champions</h3><ul class="recent-list">' + s.recent.map(function (r) {
           var cfg = names[r.slug] || {};
           var logo = /^\/api\/logo\?h=[a-f0-9]{16,64}$/.test(r.logo || "") ? '<img src="' + r.logo + '" alt="" width="36" height="36" loading="lazy">' : '<span class="recent-blank" aria-hidden="true">' + icon("trophy") + "</span>";
-          return '<li><a href="/hub/e/' + esc(r.slug) + '">' + logo + '<span><strong>' + esc(r.champion) + '</strong><span>' + esc(cfg.name || r.name) + "</span></span></a></li>";
+          return '<li><a href="' + esc(hubEventUrl(r.slug, r.name, cfg)) + '">' + logo + '<span><strong>' + esc(r.champion) + '</strong><span>' + esc(cfg.name || r.name) + "</span></span></a></li>";
         }).join("") + "</ul>";
         el.hidden = false;
       });

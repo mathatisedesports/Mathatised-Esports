@@ -15,7 +15,7 @@ const vm = require('node:vm');
 const { redis, pipeline } = require('./_store');
 
 const ROOT = path.join(__dirname, '..');
-const SITE_URL = 'https://mathatisedesports.com';
+const SITE_URL = (process.env.SITE_URL || 'https://mathatisedesports.com').replace(/\/$/, '');
 const HUB = '/hub';
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const HASH = /^\/api\/logo\?h=([a-f0-9]{16,64})$/;
@@ -83,6 +83,28 @@ function dateRange(a, b) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 const starters = (t) => (t.players || []).filter((p) => !p.role || p.role === 'starter');
 
+/* Same as hub.js (realMatches + matchKeys): the matches shown on the site, and each one's own
+   address part, from its code ("ub-final"), made unique within the tournament. */
+function realMatches(doc) {
+  const out = [];
+  (doc.stages || []).forEach((st) => { if (st) (st.rounds || []).forEach((r) => { if (r) (r.matches || []).forEach((m) => { if (m && !m.bye && !m.notNeeded) out.push(m); }); }); });
+  return out;
+}
+function matchKeys(matches) {
+  const keys = {}, count = {}, used = {};
+  const base = (m) => { const c = String(m.code || '').trim(); return c ? slugify(c) : ''; };
+  matches.forEach((m) => { const b = base(m); if (b && b !== 'item') count[b] = (count[b] || 0) + 1; });
+  matches.forEach((m) => {
+    const b = base(m);
+    let k = b && b !== 'item' && count[b] === 1 ? b : b && b !== 'item' ? slugify(`${m.stageName || ''}-${m.code}`) : '';
+    if (!k || k === 'item' || used[k]) k = String(m.id);
+    used[k] = true; keys[m.id] = k;
+  });
+  return keys;
+}
+const side = (m, s) => { const t = s === 'a' ? m.teamA : m.teamB; return t ? t.name : (s === 'a' ? m.placeholderA : m.placeholderB) || 'TBD'; };
+const scoreOf = (m, s) => { const v = s === 'a' ? (m.scoreA != null ? m.scoreA : m.seriesA) : (m.scoreB != null ? m.scoreB : m.seriesB); return v == null ? '' : v; };
+
 /** Every published event with its Hub address, name and data. */
 function events(index, docs, hub) {
   const used = {};
@@ -103,7 +125,7 @@ function events(index, docs, hub) {
       s, doc, series, path: p, name: cfg.name || s.name, solo,
       format: solo ? '1v1' : common ? `${common}v${common}` : '',
       start: s.startDate || cfg.start || null, end: s.endDate || cfg.end || null,
-      champion: s.champion || null,
+      champion: s.cancelled ? null : s.champion || null,
     };
   }).filter(Boolean);
 }
@@ -121,6 +143,21 @@ function describe(parts, index, docs, site) {
   const [a, b] = parts;
 
   if (!a) return null;
+  if (a === 'schedule' && !b && !(hub.series || []).some((x) => x.key === 'schedule')) return { title: 'Schedule', desc: "Today's and this week's matches from every Mathatised Esports tournament, shown in your own time zone, with live scores." };
+  // Old links (/hub/e/<event>): describe the tournament they now open.
+  if (a === 'e' && b) {
+    const old = evs.find((x) => x.s.slug === b);
+    if (!old) return null;
+    return describe([old.series, old.path].concat(parts.slice(2)), index, docs, site);
+  }
+  // Same as hub.js (assets/js/hub-register.js): /hub/register/<event slug> and /hub/checkin/<event slug>.
+  if ((a === 'register' || a === 'checkin') && b) {
+    const e = evs.find((x) => x.s.slug === b || x.s.id === b);
+    if (!e) return null;
+    return a === 'register'
+      ? { title: `Sign up: ${e.name}`, desc: `Sign your team up for ${e.name} on Mathatised Esports.`, image: e.s.logo || null }
+      : { title: `Check in: ${e.name}`, desc: `Check your team in for ${e.name} on Mathatised Esports.`, image: e.s.logo || null };
+  }
   if (a === 'tournaments' && !b) return { title: 'Tournaments', desc: 'Every Mathatised Esports tournament: live, upcoming and finished, with champions and prize pools.' };
   if (a === 'rankings') {
     if (b === 'rating' && rated) return { title: 'Skill rating', desc: 'The Mathatised Esports skill rating for players and teams: it goes up with every series won and down with every series lost.' };
@@ -196,7 +233,24 @@ function describe(parts, index, docs, site) {
     if (!arc) return null;
     return { title: arc.name, desc: `${[dateRange(arc.start, arc.end), arc.region, arc.format].filter(Boolean).join(' · ')}.${arc.podium && arc.podium[0] ? ` Champion: ${arc.podium[0]}.` : ''}`, image: arc.logo || null };
   }
+  // A shared match: /hub/<series>/<event>/matches/<code> → "Team A 2–1 Team B · Event"
+  if (parts[2] === 'matches' && parts[3]) {
+    const list = realMatches(e.doc), keys = matchKeys(list);
+    const want = parts[3], wantSlug = slugify(want);
+    const m = list.find((x) => keys[x.id] === want || keys[x.id] === wantSlug) || list.find((x) => x.id === want);
+    if (m) {
+      const live = !m.decided && (m.status === 'live' || m.status === 'paused' || m.id === e.doc.liveMatchId || m.onAir);
+      const title = `${side(m, 'a')} ${m.decided || live ? `${scoreOf(m, 'a')}–${scoreOf(m, 'b')}` : 'vs'} ${side(m, 'b')} · ${e.name}`;
+      const where = [m.roundName, m.stageName].filter(Boolean).join(' · ');
+      const state = live ? 'Live now: follow the score game by game.'
+        : m.decided ? 'Final score, with game-by-game results.'
+        : m.scheduledAt ? 'Coming up: match time in your own time zone.' : 'Coming up.';
+      const logo = e.s.logo || (m.teamA && m.teamA.logo) || (m.teamB && m.teamB.logo) || null;
+      return { title, desc: `${where ? where + '. ' : ''}${state}`, image: logo };
+    }
+  }
   const facts = [dateRange(e.start, e.end), e.s.region, e.format, e.s.teamCount ? plural(Number(e.s.teamCount), e.solo ? 'player' : 'team') : ''].filter(Boolean).join(' · ');
+  if (e.s.cancelled) return { title: e.name, desc: `${facts ? facts + '. ' : ''}This tournament was cancelled.`, image: e.s.logo || null };
   const state = e.s.phase === 'live' ? 'Live now: bracket, scores and where to watch.'
     : e.s.phase === 'upcoming' ? 'Coming up: teams, bracket and match times.'
     : e.champion ? `Champion: ${e.champion.name}.` : 'Final standings and results.';
@@ -278,7 +332,7 @@ async function handler(req, res) {
     // Extras such as tracking tags don't change the preview, and the minute-long
     // memory cache above means they can't force extra storage reads either.
     if (parts.length) {
-      const noData = ['tournaments', 'rankings'].includes(parts[0]) || (parts.length === 1 && ['teams', 'players'].includes(parts[0]));
+      const noData = ['tournaments', 'rankings'].includes(parts[0]) || (parts.length === 1 && ['teams', 'players', 'schedule'].includes(parts[0]));
       const data = noData ? { index: { events: [] }, docs: {} } : await loadData();
       const info = data ? describe(parts, data.index, data.docs, config()) : null;
       if (info && info.title) {

@@ -60,6 +60,14 @@ const COMMANDS = [
   }
 ];
 
+/* Tournament Hub commands (/rankings, /team, /player, /schedule, /live, /bracket): api/_commands.js */
+const hubCommands = require("./_commands.js");
+COMMANDS.push.apply(COMMANDS, hubCommands.COMMANDS);
+
+/* Team check-in (/checkin): api/_checkin.js */
+const checkinCommand = require("./_checkin.js");
+COMMANDS.push(checkinCommand.COMMAND);
+
 const BUSY = "Phew, everyone's asking at once right now! 😅 Give me a minute and ask again. In the meantime, the latest announcements might already have your answer 👀";
 const UNAVAILABLE = "Ah, I'm having a little moment and can't answer right now 🙏 Try again in a bit, check the announcements or the rulebook (" + RULEBOOK + "), or open a ticket and the team will help you out.";
 
@@ -273,8 +281,10 @@ async function handleInteraction(opts) {
   try { i = JSON.parse(opts.rawBody); } catch (e) { return { status: 400, body: { error: "bad json" } }; }
 
   if (i.type === 1) return { status: 200, body: { type: 1 } }; /* PING from Discord */
+  if ((i.type === 2 || i.type === 4) && i.data && hubCommands.handles(i.data.name)) return hubCommands.handle(i, opts, { later, editOriginal });
   if (i.type === 2 && i.data) {
     if (i.data.name === "ask") return handleAsk(i, opts);
+    if (i.data.name === "checkin") return checkinCommand.handle(i, opts, { isStaff });
     if (i.data.name === "bot-block" || i.data.name === "bot-unblock" || i.data.name === "bot-strikes") return handleStaff(i, opts);
   }
   return privateMessage("I don't know that command. Try `/ask`.");
@@ -301,7 +311,7 @@ async function setup() {
   try {
     const res = await fetch(DISCORD_API + "/applications/" + appId + "/commands", { method: "PUT", headers: auth, body: JSON.stringify(COMMANDS) });
     lines.push(res.ok
-      ? "OK  Commands registered: /ask, /bot-block, /bot-unblock, /bot-strikes"
+      ? "OK  Commands registered: " + COMMANDS.map((c) => "/" + c.name).join(", ")
       : "PROBLEM  Discord refused the commands (" + res.status + "). Check the Application ID and Bot Token.");
   } catch (e) {
     lines.push("PROBLEM  Could not reach Discord: " + e.message);

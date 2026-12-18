@@ -73,4 +73,46 @@ function handler(methods, fn) {
   };
 }
 
-module.exports = { redis, pipeline, authorized, handler, onlyParams, HttpError };
+/* ---- Discord posting key, visitor address, rate limits (sign-ups, check-in, posting) ---- */
+
+function keyMatches(req, key) {
+  const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!key || key.length < 16 || given.length !== key.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(key));
+}
+
+/**
+ * Posting to Discord: the separate STUDIO_KEY when it is set in Vercel, otherwise the
+ * publish key (so nothing changes until STUDIO_KEY is added).
+ */
+function studioAuthorized(req) {
+  const studio = process.env.STUDIO_KEY || '';
+  return studio ? keyMatches(req, studio) : authorized(req);
+}
+
+/** Either key (the tool's own requests that don't post to Discord). */
+function anyKeyAuthorized(req) {
+  return authorized(req) || keyMatches(req, process.env.STUDIO_KEY || '');
+}
+
+/** STUDIO_CHANNELS (comma-separated channel IDs): when set, posts only go to those channels. */
+function channelAllowed(channelId) {
+  const list = String(process.env.STUDIO_CHANNELS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return !list.length || list.includes(String(channelId));
+}
+
+/** The visitor's address (Vercel puts it first in x-forwarded-for). */
+function clientIp(req) {
+  const h = req.headers || {};
+  const fwd = String(h['x-forwarded-for'] || h['x-real-ip'] || '').split(',')[0].trim();
+  return (fwd || (req.socket && req.socket.remoteAddress) || 'unknown').slice(0, 64);
+}
+
+/** true = too many tries: at most `max` per `seconds` for this key (counted in Redis). */
+async function tooMany(key, max, seconds) {
+  // The first try starts the window (SET … NX with an expiry); INCR keeps that expiry.
+  const [, n] = await pipeline([['SET', `rl:${key}`, '0', 'EX', String(seconds), 'NX'], ['INCR', `rl:${key}`]]);
+  return Number(n) > max;
+}
+
+module.exports = { redis, pipeline, authorized, handler, onlyParams, HttpError, studioAuthorized, anyKeyAuthorized, channelAllowed, clientIp, tooMany };

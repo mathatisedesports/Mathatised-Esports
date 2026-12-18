@@ -10,7 +10,9 @@
 //   { action: "notes", tournamentId, item }  -> one written section of casting notes
 // Every fact is worked out by the Hub's own maths (api/_hub-engine.js); the AI only writes.
 
-const { authorized, handler, HttpError } = require('./_store');
+// Posting to Discord ("post") needs STUDIO_KEY when it is set in Vercel (else the publish key);
+// STUDIO_CHANNELS (comma-separated channel IDs), when set, limits which channels can be posted in.
+const { handler, HttpError, studioAuthorized, anyKeyAuthorized, channelAllowed } = require('./_store');
 const { loadData, recapFacts, notesPlan, notesFacts, SITE_URL } = require('./_hub-engine');
 const { askGemini, MODELS } = require('./_assistant');
 
@@ -113,8 +115,10 @@ function chunks(text) {
 
 /* ----------------------------------------------------------------- handler */
 module.exports = handler(['POST'], async (req, res) => {
-  if (!authorized(req)) throw new HttpError(401, 'bad_publish_key');
   const body = req.body && typeof req.body === 'object' ? req.body : {};
+  if (body.action === 'post') {
+    if (!studioAuthorized(req)) throw new HttpError(401, process.env.STUDIO_KEY ? 'bad_studio_key' : 'bad_publish_key');
+  } else if (!anyKeyAuthorized(req)) throw new HttpError(401, 'bad_publish_key');
   const tid = String(body.tournamentId || '');
   res.setHeader('Cache-Control', 'no-store');
 
@@ -136,7 +140,7 @@ module.exports = handler(['POST'], async (req, res) => {
         const list = await discord('GET', `/guilds/${g.id}/channels`).catch(() => []);
         const cats = {};
         list.filter((c) => c.type === 4).forEach((c) => { cats[c.id] = c.name; });
-        list.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position).forEach((c) => out.push({ id: c.id, name: c.name, category: cats[c.parent_id] || '', server: g.name }));
+        list.filter((c) => (c.type === 0 || c.type === 5) && channelAllowed(c.id)).sort((a, b) => a.position - b.position).forEach((c) => out.push({ id: c.id, name: c.name, category: cats[c.parent_id] || '', server: g.name }));
       }
       return res.status(200).json({ ok: true, channels: out });
     }
@@ -144,6 +148,7 @@ module.exports = handler(['POST'], async (req, res) => {
       const channelId = String(body.channelId || '');
       const text = String(body.text || '').trim();
       if (!SNOWFLAKE.test(channelId)) throw new HttpError(400, 'invalid_channel');
+      if (!channelAllowed(channelId)) throw new HttpError(403, 'channel_not_allowed');
       if (!text || text.length > 12000) throw new HttpError(400, 'invalid_text');
       // Optional picture (PNG, base64) posted with the last message, under the text.
       let file = null;

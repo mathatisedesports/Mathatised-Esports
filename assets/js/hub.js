@@ -91,6 +91,93 @@
   }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
   function social(key) { return (SITE.socials || []).filter(function (s) { return s.key === key; })[0] || null; }
+  /* Outside links from the tool (watch, replay, sign-up): full web addresses only. */
+  function safeLink(url) { var u = String(url == null ? "" : url).trim(); return /^https?:\/\/[^\s"'<>]+$/i.test(u) && u.length <= 500 ? u : ""; }
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  /* "Wed 16 Dec" in the visitor's own time zone */
+  function dayLabel(ms) { var d = new Date(ms); return DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()]; }
+  function startOfDay(ms) { var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+  function addDays(ms, n) { var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); }
+  /* A moment as "16 Dec, 6:00 pm" in the visitor's time zone ("16 Dec 2026" for a plain date) */
+  function localMoment(iso, withYear) {
+    var plain = /^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""));
+    var d = plain ? new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) : new Date(iso);
+    if (!iso || isNaN(d)) return "";
+    var date = d.getDate() + " " + MONTHS[d.getMonth()] + (withYear || plain ? " " + d.getFullYear() : "");
+    if (plain) return date;
+    var t; try { t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { t = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+    return date + ", " + t;
+  }
+  /* Sign-ups (from the tool): "open" (until closesAt), "soon" (opens at opensAt) or "closed". A plain
+     closing date means the end of that day. */
+  function regState(reg, now) {
+    if (!reg || typeof reg !== "object") return null;
+    now = now == null ? Date.now() : now;
+    function at(iso, end) {
+      if (!iso) return null;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) { var d = new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + (end ? 1 : 0)); return d.getTime() - (end ? 1 : 0); }
+      var t = Date.parse(iso); return isNaN(t) ? null : t;
+    }
+    var open = at(reg.opensAt, false), close = at(reg.closesAt, true);
+    if (close != null && now > close) return { state: "closed" };
+    if (open != null && now < open) return { state: "soon", opens: reg.opensAt, closes: reg.closesAt || null };
+    return { state: "open", closes: reg.closesAt || null };
+  }
+  /* Where the Register button goes: the site's own sign-up form when the event uses it, the
+     tool's sign-up link, or (neither) the usual registration link / Discord. */
+  function regLink(ev) {
+    var reg = ev.registration || {};
+    if (reg.formEnabled) return { url: BASE + "/register/" + encodeURIComponent(ev.slug), own: true };
+    var url = safeLink(reg.link) || safeLink(SITE.registrationUrl) || (social("discord") || {}).url || "";
+    return url ? { url: url, own: false } : null;
+  }
+  function regText(r) {
+    if (!r) return "";
+    if (r.state === "soon") return "Registration opens " + localMoment(r.opens);
+    if (r.state === "open") return r.closes ? "Registration open until " + localMoment(r.closes) : "Registration is open";
+    return "Registration is closed";
+  }
+  /* A match the tool has put on stream (marked "On air", or its featured match), while not finished */
+  function onStream(m, doc) { return !m.decided && (!!m.onAir || (!!doc && m.id === doc.liveMatchId)); }
+  /* A match's own address inside its tournament: its code ("ub-final", "m3"), made unique */
+  function matchKeys(matches) {
+    var keys = {}, count = {};
+    function base(m) { var c = String(m.code || "").trim(); return c ? slugify(c) : ""; }
+    matches.forEach(function (m) { var b = base(m); if (b && b !== "item") count[b] = (count[b] || 0) + 1; });
+    var used = {};
+    matches.forEach(function (m) {
+      var b = base(m), k = b && b !== "item" && count[b] === 1 ? b : b && b !== "item" ? slugify((m.stageName || "") + "-" + m.code) : "";
+      if (!k || k === "item" || used[k]) k = String(m.id);
+      used[k] = true; keys[m.id] = k;
+    });
+    return keys;
+  }
+  function matchUrl(ev, m) { return ev.url + "/matches/" + encodeURIComponent((ev.matchKey && ev.matchKey[m.id]) || m.id); }
+  function sideName(m, s) { var t = s === "a" ? m.teamA : m.teamB; return t ? t.name : (s === "a" ? m.placeholderA : m.placeholderB) || "TBD"; }
+  /* "Add to calendar": a small .ics file made here in the browser */
+  function icsText(ev, m) {
+    var t = Date.parse(m.scheduledAt || "");
+    if (isNaN(t)) return "";
+    var mins = Math.max(30, (Number(m.maxGames) || 3) * 15);
+    var f = function (ms) { return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); };
+    var tx = function (s) { return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); };
+    var url = (location.origin && /^https?:/.test(location.origin) ? location.origin : "https://mathatisedesports.com") + matchUrl(ev, m);
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mathatised Esports//Tournament Hub//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "BEGIN:VEVENT",
+      "UID:" + tx(String(m.id)) + "@mathatisedesports.com", "DTSTAMP:" + f(Date.now()), "DTSTART:" + f(t), "DTEND:" + f(t + mins * 60000),
+      "SUMMARY:" + tx(sideName(m, "a") + " vs " + sideName(m, "b") + " · " + ev.name),
+      "DESCRIPTION:" + tx([m.stageName, m.roundName].filter(Boolean).join(" · ") + "\n" + url), "URL:" + url,
+      "END:VEVENT", "END:VCALENDAR"].join("\r\n") + "\r\n";
+  }
+  function downloadIcs(id) {
+    var x = state.model && state.model.matches[id];
+    var text = x ? icsText(x.ev, x.m) : "";
+    if (!text) return;
+    var name = slugify(sideName(x.m, "a") + "-vs-" + sideName(x.m, "b")) + ".ics", a = document.createElement("a"), url = null;
+    try { url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" })); } catch (e) { url = "data:text/calendar;charset=utf-8," + encodeURIComponent(text); }
+    a.href = url; a.download = name; a.style.display = "none";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    if (url.indexOf("blob:") === 0) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
 
   /* --------------------------------------------------------------- data */
   var state = { index: null, docs: {}, status: "loading", model: null };
@@ -284,6 +371,8 @@
 
       var matches = realMatches(doc);
       var standings = finalStandings(doc);
+      /* A cancelled tournament is shown as "Cancelled": never as a finished one with results */
+      var phase = s.cancelled ? "cancelled" : s.phase;
       /* Where each team went out: the round of its last lost series */
       standings.forEach(function (r) {
         var lost = null;
@@ -292,22 +381,26 @@
           var side = m.teamA && m.teamA.id === r.team.id ? "a" : m.teamB && m.teamB.id === r.team.id ? "b" : null;
           if (side && m.winner !== side) lost = m;
         });
-        r.out = s.phase !== "past" && r.status === "alive" ? "Still playing"
-          : r.final && r.from === 1 && s.phase === "past" ? "Champion"
-          : r.final && r.from === 2 && s.phase === "past" ? "Runner-up"
+        r.out = phase !== "past" && phase !== "cancelled" && r.status === "alive" ? "Still playing"
+          : r.final && r.from === 1 && phase === "past" ? "Champion"
+          : r.final && r.from === 2 && phase === "past" ? "Runner-up"
           : !r.final ? r.stage /* knocked out in an earlier stage, e.g. "Group Stage" */
           : lost ? lost.roundName || lost.stageName : r.stage;
       });
       var ev = {
         id: s.id, slug: s.slug, series: series, path: path, url: BASE + "/" + series + "/" + path,
-        name: cfg.name || s.name, toolName: s.name, about: cfg.about || "", watch: cfg.watch || "", docs: cfg.docs || [],
-        summary: s, doc: doc, phase: s.phase, start: s.startDate || cfg.start || null, end: s.endDate || cfg.end || null,
+        name: cfg.name || s.name, toolName: s.name, about: cfg.about || "", watch: safeLink(s.watchUrl) || cfg.watch || "", docs: cfg.docs || [],
+        summary: s, doc: doc, phase: phase, cancelled: phase === "cancelled", start: s.startDate || cfg.start || null, end: s.endDate || cfg.end || null,
         region: s.region, game: s.gameName || "Rocket League", logo: s.logo,
         prize: (doc.event.prizePool || "").trim(), teamCount: s.teamCount,
-        champion: s.champion || null, standings: standings,
-        runnerUp: (standings.filter(function (r) { return r.from === 2; })[0] || {}).team || null,
-        matches: matches, liveCount: matches.filter(function (m) { return isLive(m, doc); }).length
+        champion: phase === "cancelled" ? null : s.champion || null, standings: standings,
+        runnerUp: phase === "cancelled" ? null : (standings.filter(function (r) { return r.from === 2; })[0] || {}).team || null,
+        registration: s.registration && typeof s.registration === "object" ? s.registration : null,
+        matches: matches, liveCount: matches.filter(function (m) { return isLive(m, doc); }).length,
+        matchKey: matchKeys(matches)
       };
+      ev.byMatchKey = {};
+      matches.forEach(function (m) { ev.byMatchKey[ev.matchKey[m.id]] = m; });
       model.events.push(ev);
       model.byUrl[series + "/" + path] = ev;
       model.bySlug[s.slug] = ev;
@@ -438,7 +531,7 @@
       });
     });
 
-    var phaseOrder = { live: 0, upcoming: 1, past: 2 };
+    var phaseOrder = { live: 0, upcoming: 1, past: 2, cancelled: 3 };
     function byDate(a, b) {
       return (phaseOrder[a.phase] - phaseOrder[b.phase]) || String(b.start || "9999").localeCompare(String(a.start || "9999"));
     }
@@ -942,7 +1035,7 @@
     var events = boardEvents(model, b, months);
     var rows = rankActive(computeRanking(model, kind, events), samePts);
     var prev = previousRanks(model, kind, events);
-    var pending = model.events.filter(function (e) { return e.phase !== "past" && inBoard(e, b); });
+    var pending = model.events.filter(function (e) { return e.phase !== "past" && e.phase !== "cancelled" && inBoard(e, b); });
     ptsView = { label: b.name + " ranking · " + windowLabel(months), byKey: {} };
     rows.forEach(function (r) { ptsView.byKey[r.key] = r; });
     var html = rankHead('Points for every tournament result. Tap a points number to see how it adds up, or read <a href="' + esc(rankHref(b.key, kind, months)) + '#how">how points work</a>.');
@@ -1074,7 +1167,7 @@
     var byMonth = {};
     model.events.forEach(function (ev) {
       var k = String(ev.start || "").slice(0, 7);
-      if (/^\d{4}-\d{2}$/.test(k) && k >= from && inBoard(ev, aw)) (byMonth[k] = byMonth[k] || []).push(ev);
+      if (/^\d{4}-\d{2}$/.test(k) && k >= from && inBoard(ev, aw) && ev.phase !== "cancelled") (byMonth[k] = byMonth[k] || []).push(ev);
     });
     /* each player's first month at any Mathatised tournament (for Breakout) */
     var firstMonth = {};
@@ -1153,6 +1246,8 @@
   }
 
   function go(url, replace) {
+    /* a link inside the match pop-up (a team, the tournament) closes it */
+    if (!replace && dialog && dialog.open && openMatchId) { matchPath = ""; dialog.close(); }
     if (replace) history.replaceState(null, "", url); else history.pushState(null, "", url);
     render(true);
   }
@@ -1162,7 +1257,7 @@
     var a = e.target.closest && e.target.closest("a[href]");
     if (a) {
       var href = a.getAttribute("href");
-      if (href && (href === BASE || href.indexOf(BASE + "/") === 0) && !a.target) {
+      if (href && (href === BASE || href.indexOf(BASE + "/") === 0) && !a.target && !a.hasAttribute("data-native")) {
         e.preventDefault();
         if (href !== location.pathname + location.search) go(href);
         return;
@@ -1174,6 +1269,15 @@
     if (pb) { e.preventDefault(); openPts(pb.getAttribute("data-pts"), pb.getAttribute("data-ev")); return; }
     var sh = e.target.closest && e.target.closest("[data-share]");
     if (sh) { e.preventDefault(); sharePage(); return; }
+    var ic = e.target.closest && e.target.closest("[data-ics]");
+    if (ic) { e.preventDefault(); downloadIcs(ic.getAttribute("data-ics")); return; }
+    var cp = e.target.closest && e.target.closest("[data-copy]");
+    if (cp) {
+      e.preventDefault();
+      var link = (/^https?:/.test(location.origin || "") ? location.origin : "https://mathatisedesports.com") + cp.getAttribute("data-copy");
+      copyText(link).then(function (ok) { toast(ok ? "Link copied" : "Copy this link: " + link); });
+      return;
+    }
     var sa = e.target.closest && e.target.closest("[data-showall]");
     var off = e.target.closest && e.target.closest("[data-inactive-toggle]");
     if (off) { e.preventDefault(); showInactive = !showInactive; refreshView(); return; }
@@ -1236,7 +1340,7 @@
 
   function subnav(active) {
     /* [key, label, short label for phones, address] */
-    var items = [["", "Overview", "Hub", BASE], ["tournaments", "Tournaments", "Events", BASE + "/tournaments"], ["rankings", "Rankings", "Rankings", BASE + "/rankings"], ["teams", "Teams", "Teams", BASE + "/teams"], ["players", "Players", "Players", BASE + "/players"]];
+    var items = [["", "Overview", "Hub", BASE], ["tournaments", "Tournaments", "Events", BASE + "/tournaments"], ["schedule", "Schedule", "Matches", BASE + "/schedule"], ["rankings", "Rankings", "Rankings", BASE + "/rankings"], ["teams", "Teams", "Teams", BASE + "/teams"], ["players", "Players", "Players", BASE + "/players"]];
     return '<nav class="hub-subnav" aria-label="Tournament Hub"><div class="container hub-subnav-row"><ul>' +
       items.map(function (it) {
         var on = it[0] === active;
@@ -1342,6 +1446,7 @@
   function phaseChip(phase, live) {
     if (phase === "live") return ' <span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live' + (live ? " · " + plural(live, "match", "matches") : "") + "</span>";
     if (phase === "upcoming") return ' <span class="hub-chip hub-chip--soon">Upcoming</span>';
+    if (phase === "cancelled") return ' <span class="hub-chip hub-chip--off">Cancelled</span>';
     return ' <span class="hub-chip">Completed</span>';
   }
 
@@ -1386,7 +1491,7 @@
         return "<tr" + data + (ev.phase === "live" ? ' class="is-live"' : "") + '><th scope="row"><a class="hub-event-link" href="' + ev.url + '">' + logo(ev.logo, ev.name, "hub-logo--sm") + "<span>" + esc(ev.name) + "</span></a>" + (ev.phase !== "past" ? phaseChip(ev.phase) : "") + "</th>" +
           (opts.noSeries ? "" : '<td><a href="' + BASE + "/" + esc(ev.series) + '">' + esc(s ? s.name : ev.series) + "</a></td>") +
           '<td class="nowrap">' + esc(dateRange(ev.start, ev.end)) + "</td>" + (opts.format ? "<td>" + esc(ev.format || "—") + "</td>" : "") + "<td>" + esc(ev.region || "—") + '</td><td class="num">' + esc(ev.teamCount || "—") + '</td><td class="nowrap">' + esc(ev.prize || "—") + "</td>" +
-          "<td>" + (ev.champion ? teamLink(model, ev.champion, ev) : '<span class="hub-muted">' + (ev.phase === "past" ? "—" : "To be decided") + "</span>") + "</td>" +
+          "<td>" + (ev.champion ? teamLink(model, ev.champion, ev) : '<span class="hub-muted">' + (ev.phase === "past" ? "—" : ev.phase === "cancelled" ? "Cancelled" : "To be decided") + "</span>") + "</td>" +
           (opts.runnerUp ? "<td>" + (ev.runnerUp ? teamLink(model, ev.runnerUp, ev) : '<span class="hub-muted">—</span>') + "</td>" : "") + "</tr>";
       }).join("") + "</tbody></table></div>";
   }
@@ -1395,10 +1500,12 @@
     var live = model.events.filter(function (e) { return e.phase === "live"; });
     if (!live.length) return "";
     return live.map(function (ev) {
-      var lm = ev.matches.filter(function (m) { return isLive(m, ev.doc); })[0];
-      var w = streams(ev)[0];
+      /* the match on stream first (the tool's featured / "On air" match), then any live one */
+      var sm = ev.matches.filter(function (m) { return onStream(m, ev.doc); })[0];
+      var lm = sm || ev.matches.filter(function (m) { return isLive(m, ev.doc); })[0];
+      var w = lm && safeLink(lm.watchUrl) ? { key: "play", url: safeLink(lm.watchUrl) } : streams(ev)[0];
       return '<div class="hub-live"><a class="hub-live-main" href="' + ev.url + '"><span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live now</span><strong>' + esc(ev.name) + "</strong>" +
-        (lm ? '<span class="hub-live-match">' + esc(lm.teamA ? lm.teamA.name : "TBD") + " <b>" + esc(score(lm, "a")) + "–" + esc(score(lm, "b")) + "</b> " + esc(lm.teamB ? lm.teamB.name : "TBD") + "</span>" : "") +
+        (lm ? '<span class="hub-live-match">' + (sm ? '<span class="hub-chip hub-chip--stream">' + icon("broadcast") + "On stream</span> " : "") + esc(lm.teamA ? lm.teamA.name : "TBD") + " <b>" + esc(score(lm, "a")) + "–" + esc(score(lm, "b")) + "</b> " + esc(lm.teamB ? lm.teamB.name : "TBD") + "</span>" : "") +
         '<span class="hub-live-go">Open bracket ' + icon("arrow") + "</span></a>" +
         (w ? '<a class="btn btn-gold hub-live-watch" href="' + esc(w.url) + '" target="_blank" rel="noopener noreferrer">' + icon(w.key === "play" ? "play" : w.key) + "Watch</a>" : "") + "</div>";
     }).join("");
@@ -1426,11 +1533,29 @@
     var published = model.events.some(function (ev) { return ev.phase !== "past" && (ev.start === nx.sat || ev.start === nx.sun || ev.name === nx.name); });
     return published ? null : nx;
   }
+  /* A published tournament that is taking sign-ups (or opens them soon), with its Register button */
+  function regCard(ev) {
+    var r = regState(ev.registration);
+    if (!r || r.state === "closed") return "";
+    var go = regLink(ev), slots = ev.registration.teamSlots;
+    return '<div class="hub-next"><div class="hub-next-text"><strong>' + esc(ev.name) + "</strong>" +
+      '<span class="hub-muted">' + esc([dateRange(ev.start, ev.end), ev.region, ev.format].filter(Boolean).join(" · ")) + "</span>" +
+      '<span class="hub-small hub-reg-line">' + icon("calendar") + esc(regText(r)) + (slots ? " · " + esc(plural(slots, ev.solo ? "player spot" : "team spot")) : "") + "</span></div>" +
+      '<div class="hub-next-act">' + (go && r.state === "open" ? regButton(go) : "") +
+      '<a class="btn btn-outline" href="' + ev.url + '">Tournament page</a></div></div>';
+  }
+  function regButton(go) {
+    return go.own ? '<a class="btn btn-gold" href="' + esc(go.url) + '" data-native>' + icon("enter") + "Register</a>"
+      : '<a class="btn btn-gold" href="' + esc(go.url) + '" target="_blank" rel="noopener noreferrer">' + icon(/discord\./i.test(go.url) ? "discord" : "enter") + "Register</a>";
+  }
   function nextUpCard(model) {
+    var regs = model.events.filter(function (e) { return (e.phase === "upcoming" || e.phase === "live") && !e.archive && regCard(e); })
+      .sort(function (a, b) { return String(a.start || "9999").localeCompare(String(b.start || "9999")); }).slice(0, 2);
     var nx = nextUp(model);
-    if (!nx) return "";
+    if (!nx && !regs.length) return "";
+    if (!nx) return '<section class="hub-section" aria-labelledby="hub-next">' + secHead("hub-next", "Next up") + '<div class="hub-next-list">' + regs.map(regCard).join("") + "</div></section>";
     var dc = social("discord");
-    return '<section class="hub-section" aria-labelledby="hub-next">' + secHead("hub-next", "Next up") +
+    return '<section class="hub-section" aria-labelledby="hub-next">' + secHead("hub-next", "Next up") + (regs.length ? '<div class="hub-next-list">' + regs.map(regCard).join("") + "</div>" : "") +
       '<div class="hub-next"><div class="hub-next-text"><strong>' + esc(nx.name) + "</strong>" +
       '<span class="hub-muted">' + esc(nx.when + " " + nx.sat.slice(0, 4)) + (nx.region ? " · " + esc(nx.region) : "") + " · " + esc(nx.format) + "</span>" +
       '<span class="hub-small hub-muted">Registration and match times are announced on Discord.</span></div>' +
@@ -1486,7 +1611,7 @@
       Array.prototype.forEach.call(document.querySelectorAll("#hub-ev-list tr[data-series]"), function (tr) {
         var ph = tr.getAttribute("data-phase");
         var ok = (!evState.series || tr.getAttribute("data-series") === evState.series) && (!evState.format || tr.getAttribute("data-format") === evState.format) &&
-          (!evState.status || (evState.status === "past" ? ph === "past" : ph !== "past"));
+          (!evState.status || (evState.status === "past" ? ph === "past" : ph === "live" || ph === "upcoming"));
         tr.hidden = !ok; if (ok) shown++;
       });
       document.getElementById("hub-ev-list").hidden = !shown;
@@ -1621,6 +1746,13 @@
       ["Format", ev.archive ? esc(ev.formatText) : stages.map(function (st) { return esc(st.name) + (KIND_LONG[st.type] && KIND_LONG[st.type].toLowerCase() !== String(st.name).toLowerCase() ? ' <span class="hub-muted">(' + esc(KIND_LONG[st.type]) + ")</span>" : ""); }).join("<br>")],
       ["Teams", esc(ev.teamCount)],
       ["Prize pool", esc(ev.prize)],
+      ["Registration", (function () {
+        var r = !ev.archive && (ev.phase === "upcoming" || ev.phase === "live") ? regState(ev.registration) : null;
+        if (!r) return "";
+        var go = r.state === "open" ? regLink(ev) : null;
+        return esc(regText(r)) + (go ? '<br><a href="' + esc(go.url) + '"' + (go.own ? " data-native" : ' target="_blank" rel="noopener noreferrer"') + ">Register</a>" : "");
+      })()],
+      ["Status", ev.phase === "cancelled" ? "Cancelled" : ""],
       ["Champion", ev.champion ? teamLink(model, ev.champion, ev) : ""],
       ["Runner-up", ev.runnerUp ? teamLink(model, ev.runnerUp, ev) : ""],
       ["Links", links.join("<br>")]
@@ -1649,13 +1781,15 @@
       return '<span class="hub-mrow-team hub-mrow-' + s + cls + '"><span class="hub-mrow-tn">' + esc(t ? t.name : ph || "TBD") + "</span>" + logo(t && t.logo, t ? t.name : "?", "hub-logo--xs") +
         '<span class="hub-mrow-s">' + (shown ? esc(score(m, s)) : "") + "</span></span>";
     }
-    return '<button type="button" class="hub-mrow' + (live ? " is-live" : "") + '" data-match="' + esc(m.id) + '">' +
-      '<span class="hub-mrow-when"><span>' + (live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : esc(localWhen(m) || (m.decided ? "Played" : "Not scheduled"))) + "</span>" +
+    var air = onStream(m, ev.doc);
+    return '<button type="button" class="hub-mrow' + (live || air ? " is-live" : "") + '" data-match="' + esc(m.id) + '">' +
+      '<span class="hub-mrow-when"><span>' + (air ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>On stream</span>' : live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : esc(localWhen(m) || (m.decided ? "Played" : "Not scheduled"))) + "</span>" +
       (where ? '<span class="hub-mrow-where">' + esc(where) + "</span>" : "") + "</span>" +
       side(m.teamA, m.placeholderA, "a") +
       '<span class="hub-mrow-score">' + (shown ? esc(score(m, "a")) + "<i>–</i>" + esc(score(m, "b")) : '<span class="hub-muted">vs</span>') + "</span>" +
       side(m.teamB, m.placeholderB, "b") +
-      '<span class="hub-mrow-meta">' + esc(m.formatShort || "") + (m.status === "forfeit" ? (m.noShow ? " · No show" : " · Forfeit") : "") + "</span></button>";
+      '<span class="hub-mrow-meta">' + esc(m.formatShort || "") + (m.status === "forfeit" ? (m.noShow ? " · No show" : " · Forfeit") : "") +
+      (m.decided && safeLink(m.vodUrl) ? ' · <span class="hub-mrow-vod">' + icon("play") + "Replay</span>" : "") + "</span></button>";
   }
 
   /* Top three of a finished tournament, shown first on its page */
@@ -1689,24 +1823,42 @@
   function pageEventOverview(model, ev) {
     setTitle(ev.name, ev.name + ": bracket, results, teams and standings.");
     var doc = ev.doc;
-    var live = ev.matches.filter(function (m) { return isLive(m, doc); });
-    var next = ev.matches.filter(function (m) { return !m.decided && !isLive(m, doc) && m.teamA && m.teamB; })
+    var cancelled = ev.phase === "cancelled";
+    /* on stream first, then the other live matches */
+    var live = cancelled ? [] : ev.matches.filter(function (m) { return isLive(m, doc) || onStream(m, doc); })
+      .sort(function (a, b) { return (onStream(b, doc) ? 1 : 0) - (onStream(a, doc) ? 1 : 0); });
+    var next = cancelled ? [] : ev.matches.filter(function (m) { return !m.decided && !isLive(m, doc) && !onStream(m, doc) && m.teamA && m.teamB; })
       .sort(function (a, b) { return whenMs(a) - whenMs(b) || (a.seriesNo || 0) - (b.seriesNo || 0); }).slice(0, 4);
     var recent = ev.matches.filter(function (m) { return m.decided; }).slice(-4).reverse();
     var about = ev.about || doc.event.description || "";
     var html = eventHead(model, ev, "") + '<div class="container hub-body hub-split"><div class="hub-main">' + podium(model, ev);
+    if (cancelled) html += '<section class="hub-section"><p class="hub-cancelled">' + esc("This tournament was cancelled. It has no results or champion.") + "</p></section>";
+    var reg = !ev.archive && (ev.phase === "upcoming" || ev.phase === "live") ? regState(ev.registration) : null;
+    if (reg && reg.state !== "closed") {
+      var rgo = reg.state === "open" ? regLink(ev) : null, slots = ev.registration.teamSlots;
+      html += '<section class="hub-section"><div class="hub-next hub-reg"><div class="hub-next-text"><strong>' + esc(regText(reg)) + "</strong>" +
+        (slots ? '<span class="hub-muted">' + esc(plural(slots, ev.solo ? "player spot" : "team spot")) + "</span>" : "") + "</div>" +
+        (rgo ? '<div class="hub-next-act">' + regButton(rgo) + "</div>" : "") + "</div></section>";
+    }
     if (about) html += '<section class="hub-section"><h2>About</h2><p>' + esc(about) + "</p></section>";
+    if (window.HUB_SIGNUP) html += window.HUB_SIGNUP.section(ev); /* "Check in your team" while check-in is open */
     var R = { round: true }, note = timesNote(ev);
-    if (live.length) html += '<section class="hub-section"><h2>Live now</h2><div class="hub-mlist">' + live.map(function (m) { return matchRow(model, ev, m, R); }).join("") + "</div></section>";
+    if (live.length) {
+      var sm = live.filter(function (m) { return onStream(m, doc); })[0], wl = sm && safeLink(sm.watchUrl) ? safeLink(sm.watchUrl) : "";
+      html += '<section class="hub-section"><h2>Live now</h2>' +
+        (wl ? '<p><a class="btn btn-gold hub-watch-btn" href="' + esc(wl) + '" target="_blank" rel="noopener noreferrer">' + icon("play") + "Watch " + esc(sideName(sm, "a") + " vs " + sideName(sm, "b")) + "</a></p>" : "") +
+        '<div class="hub-mlist">' + live.map(function (m) { return matchRow(model, ev, m, R); }).join("") + "</div></section>";
+    }
     if (next.length) html += '<section class="hub-section"><h2>Up next</h2>' + (note ? '<p class="hub-muted hub-small">' + esc(note) + "</p>" : "") + '<div class="hub-mlist">' + next.map(function (m) { return matchRow(model, ev, m, R); }).join("") + "</div></section>";
-    if (ev.phase === "upcoming" && !ev.matches.some(function (m) { return m.decided && !m.bye; })) {
+    if (cancelled) { /* no standings for a cancelled tournament */ }
+    else if (ev.phase === "upcoming" && !ev.matches.some(function (m) { return m.decided && !m.bye; })) {
       /* not started: show who's in, or say what comes next */
       var reg = (doc.teams || []).slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
       html += '<section class="hub-section"><h2>' + (ev.solo ? "Players" : "Teams") + "</h2>" + (reg.length
         ? '<ul class="hub-dir">' + reg.map(function (t) { return "<li>" + teamLink(model, t, ev) + "</li>"; }).join("") + "</ul>"
         : '<p class="hub-empty">' + (ev.solo ? "Players" : "Teams") + " and the bracket appear here once registration is confirmed.</p>") + "</section>";
     } else html += '<section class="hub-section"><h2>' + (ev.phase === "past" ? "Final standings" : "Standings so far") + "</h2>" + standingsTable(model, ev) + "</section>";
-    if (recent.length && ev.phase !== "past") html += '<section class="hub-section"><h2>Latest results</h2><div class="hub-mlist">' + recent.map(function (m) { return matchRow(model, ev, m, R); }).join("") + "</div></section>";
+    if (recent.length && ev.phase !== "past" && !cancelled) html += '<section class="hub-section"><h2>Latest results</h2><div class="hub-mlist">' + recent.map(function (m) { return matchRow(model, ev, m, R); }).join("") + "</div></section>";
     html += notesSection(String(doc.event.about || "").trim());
     html += "</div>" + eventInfobox(model, ev) + "</div>";
     return html;
@@ -1723,7 +1875,7 @@
     }
     return '<button type="button" class="hub-mc' + (live ? " is-live" : "") + (m.decided ? " is-done" : "") + '" data-match="' + esc(m.id) + '" data-teams=" ' + esc((m.teamA ? m.teamA.id : "") + " " + (m.teamB ? m.teamB.id : "")) + ' " aria-label="' + esc((m.teamA ? m.teamA.name : m.placeholderA || "TBD") + " versus " + (m.teamB ? m.teamB.name : m.placeholderB || "TBD") +
         (m.decided || live ? ", " + score(m, "a") + " to " + score(m, "b") + (live ? ", live" : "") : "") + (m.roundName ? ", " + m.roundName : "")) + '">' +
-      '<span class="hub-mc-head"><span>' + esc(m.code || "") + "</span><span>" + (live ? '<span class="hub-live-tag">Live</span>' : esc(m.formatShort || "")) + "</span></span>" +
+      '<span class="hub-mc-head"><span>' + esc(m.code || "") + "</span><span>" + (onStream(m, ev.doc) ? '<span class="hub-live-tag">On stream</span>' : live ? '<span class="hub-live-tag">Live</span>' : esc(m.formatShort || "")) + "</span></span>" +
       side(m.teamA, m.placeholderA, score(m, "a"), m.seedA, "a") + side(m.teamB, m.placeholderB, score(m, "b"), m.seedB, "b") + "</button>";
   }
 
@@ -1960,13 +2112,13 @@
       return eventHead(model, ev, "teams") + '<div class="container hub-body"><ul class="hub-dir">' + teams.map(function (t) {
         var p = placeOf[t.id];
         return '<li><a href="' + BASE + "/players/" + esc(ev.soloKey[t.id] || nameKey(t.name)) + '">' + logo(t.logo, t.name, "hub-logo--sm hub-avatar") +
-          "<span><strong>" + esc(t.name) + '</strong><span class="hub-muted hub-small">' + esc(p && ev.phase !== "upcoming" ? rankLabel(p.from, p.to) + (ev.phase !== "past" ? " so far" : "") : "") + "</span></span></a></li>";
+          "<span><strong>" + esc(t.name) + '</strong><span class="hub-muted hub-small">' + esc(p && ev.phase !== "upcoming" && ev.phase !== "cancelled" ? rankLabel(p.from, p.to) + (ev.phase !== "past" ? " so far" : "") : "") + "</span></span></a></li>";
       }).join("") + "</ul></div>";
     }
     return eventHead(model, ev, "teams") + '<div class="container hub-body"><div class="hub-team-grid">' + teams.map(function (t) {
       var p = placeOf[t.id];
       return '<article class="hub-team-card"><a class="hub-team-card-head" href="' + BASE + "/teams/" + esc(teamKeyOf(model, t, ev)) + '">' + logo(t.logo, t.name, "hub-logo--md") +
-        "<span><strong>" + esc(t.name) + "</strong>" + (p && ev.phase !== "upcoming" ? '<span class="hub-muted hub-small">' + esc(rankLabel(p.from, p.to) + (ev.phase !== "past" ? " so far" : "")) + "</span>" : "") + "</span></a>" + roster(model, t.players) + "</article>";
+        "<span><strong>" + esc(t.name) + "</strong>" + (p && ev.phase !== "upcoming" && ev.phase !== "cancelled" ? '<span class="hub-muted hub-small">' + esc(rankLabel(p.from, p.to) + (ev.phase !== "past" ? " so far" : "")) + "</span>" : "") + "</span></a>" + roster(model, t.players) + "</article>";
     }).join("") + "</div></div>";
   }
 
@@ -2062,6 +2214,7 @@
   }
   function placeCell(e) {
     if (e.ev.phase === "upcoming") return '<span class="hub-muted">Upcoming</span>';
+    if (e.ev.phase === "cancelled") return '<span class="hub-muted">Cancelled</span>';
     if (!e.place) return '<span class="hub-muted">' + (e.ev.phase === "past" ? "—" : "In progress") + "</span>";
     /* still being played: the place can change, so say so */
     if (e.ev.phase !== "past") return '<span class="hub-place hub-place--sofar">' + esc(rankLabel(e.place.from, e.place.to)) + ' <span class="hub-sofar">so far</span></span>';
@@ -2153,6 +2306,15 @@
     var w = 0, l = 0, best = null;
     T.entries.forEach(function (e) { w += e.rec.w; l += e.rec.l; if (e.place && e.place.final && (!best || e.place.from < best.place.from)) best = e; });
     var former = (T.formerNames || []).filter(function (n) { return n.toLowerCase() !== T.name.toLowerCase(); });
+    /* A name the team only played under before it first used its current name is a former name
+       too (a merged/renamed team whose old name was saved as an alternate name). */
+    var firstNow = null;
+    T.entries.forEach(function (e) { if (e.team.name.toLowerCase() === T.name.toLowerCase() && (firstNow === null || String(e.ev.start || "") < firstNow)) firstNow = String(e.ev.start || ""); });
+    if (firstNow !== null) {
+      var lastUse = {};
+      T.entries.forEach(function (e) { var n = e.team.name; if (n.toLowerCase() !== T.name.toLowerCase() && (!lastUse[n] || String(e.ev.start || "") > lastUse[n])) lastUse[n] = String(e.ev.start || ""); });
+      Object.keys(lastUse).forEach(function (n) { if (lastUse[n] < firstNow && former.indexOf(n) < 0) former.push(n); });
+    }
     var names = otherNames(T).filter(function (n) { return former.indexOf(n) < 0; });
     var latest = T.latest || T.entries[0];
     var rk = overallRow(model, "teams", T.key);
@@ -2162,7 +2324,7 @@
       ["Series won–lost", esc(w + "–" + l), plural(T.entries.length, "tournament")]
     ]));
     var box = infobox(T.name, logo(T.logo, T.name, "hub-logo--xl"), [
-      ["Formerly", esc(former.join(", "))],
+      ["Previously known as", esc(former.join(", "))],
       ["Also known as", esc(names.join(", "))],
       ["Best finish", best ? esc(rankLabel(best.place.from, best.place.to)) + ' <span class="hub-muted">(' + esc(best.ev.name) + ")</span>" : ""],
       ["Latest event", latest ? '<a href="' + latest.ev.url + '">' + esc(latest.ev.name) + "</a>" : ""],
@@ -2172,7 +2334,7 @@
     var matches = recentMatches(T.entries), off = isInactive(T), cur = currentRoster(model, T, latest, off);
     var html = subnav("teams") + head({ crumbs: [{ label: "Teams", href: BASE + "/teams" }, { label: T.name }], media: logo(T.logo, T.name, "hub-logo--lg"), title: T.name, share: true, chip: off ? inactiveChip(T) : "",
       lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "", extra: strip });
-    html += '<div class="container hub-body hub-split"><div class="hub-main">' +
+    html += '<div class="container hub-body hub-split"><div class="hub-main">' + nextSection(model, upcomingMatches(T.entries)) +
       (latest ? '<section class="hub-section"><h2>' + (off ? "Last roster" : "Current roster") + '</h2><p class="hub-muted hub-small">' +
         (cur.extra ? "Players whose latest tournament was with " + esc(T.name) : "At " + esc(latest.ev.name)) + "</p>" + roster(model, cur.players) + "</section>" : "") +
       formerPlayers(model, T, cur.keys) +
@@ -2227,7 +2389,8 @@
     ]);
     var html = subnav("players") + head({ crumbs: [{ label: "Players", href: BASE + "/players" }, { label: P.name }], media: logo(P.photo, P.name, "hub-logo--lg hub-avatar"), title: P.name, share: true, chip: isInactive(P) ? inactiveChip(P) : "",
       lead: titles.length ? icon("trophy") + " " + titles.map(function (e) { return esc(e.ev.name) + " Champion"; }).join(" · ") : "", extra: strip });
-    html += '<div class="container hub-body hub-split"><div class="hub-main">' + teamHistory(model, P) + '<section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Team</th><th scope="col">Role</th><th scope="col">Place</th><th scope="col" class="num">Pts</th>' + (hasRate ? '<th scope="col" class="num">Rating</th>' : "") + "</tr></thead><tbody>" +
+    html += '<div class="container hub-body hub-split"><div class="hub-main">' +
+      nextSection(model, upcomingMatches(P.entries.filter(function (e) { return !e.role || e.role === "starter" || e.role === "substitute"; }))) + teamHistory(model, P) + '<section class="hub-section"><h2>Tournament results</h2><div class="hub-table-wrap"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Tournament</th><th scope="col">Team</th><th scope="col">Role</th><th scope="col">Place</th><th scope="col" class="num">Pts</th>' + (hasRate ? '<th scope="col" class="num">Rating</th>' : "") + "</tr></thead><tbody>" +
       P.entries.map(function (e) {
         return '<tr><td class="nowrap">' + esc(shortDate(e.ev.start)) + '</td><td><a href="' + e.ev.url + '">' + esc(e.ev.name) + "</a></td><td>" + (e.teamKey ? teamLink(model, e.team, e.ev) : '<span class="hub-muted">—</span>') + "</td><td>" + esc(ROLE[e.role] || e.role || "") + (e.dnp ? ' <span class="hub-muted">(did not play)</span>' : "") + "</td><td>" + placeCell(e) + "</td>" + ptsCell(rk, e.ev) + (hasRate ? '<td class="num nowrap">' + rateCell(rate.evRate[e.ev.id]) + "</td>" : "") + "</tr>";
       }).join("") + "</tbody></table></div></section>" + rate.charts +
@@ -2236,8 +2399,82 @@
     return html;
   }
 
+  /* ------------------------------------------------------ upcoming matches */
+  /* A team's (or player's) matches still to play, live ones first, then by start time */
+  function upcomingMatches(entries) {
+    var out = [], seen = {};
+    entries.forEach(function (e) {
+      if (!e.team || e.ev.archive || e.ev.phase === "past" || e.ev.phase === "cancelled") return;
+      e.ev.matches.forEach(function (m) {
+        if (m.decided || seen[m.id] || !((m.teamA && m.teamA.id === e.team.id) || (m.teamB && m.teamB.id === e.team.id))) return;
+        seen[m.id] = true; out.push({ m: m, ev: e.ev });
+      });
+    });
+    var rank = function (x) { return onStream(x.m, x.ev.doc) || isLive(x.m, x.ev.doc) ? 0 : 1; };
+    return out.sort(function (a, b) { return rank(a) - rank(b) || whenMs(a.m) - whenMs(b.m) || (a.m.seriesNo || 0) - (b.m.seriesNo || 0); });
+  }
+  /* One match row with its "Add to calendar" button beside it */
+  function rowWithCalendar(model, ev, m, opts) {
+    var cal = !m.decided && !isLive(m, ev.doc) && !onStream(m, ev.doc) && !isNaN(Date.parse(m.scheduledAt || ""));
+    return '<div class="hub-mrow-wrap">' + matchRow(model, ev, m, opts) +
+      (cal ? '<button type="button" class="hub-cal-btn" data-ics="' + esc(m.id) + '" aria-label="' + esc("Add " + sideName(m, "a") + " vs " + sideName(m, "b") + " to your calendar") + '" title="Add to calendar">' + icon("calendar") + '<span>Add to calendar</span></button>' : "") + "</div>";
+  }
+  function nextSection(model, list) {
+    if (!list.length) return "";
+    var any = list.some(function (x) { return x.m.scheduledAt; });
+    return '<section class="hub-section"><h2>' + (list.length === 1 ? "Next match" : "Next matches") + "</h2>" +
+      (any ? '<p class="hub-muted hub-small">Times are in your time zone' + (ZONE ? " (" + esc(ZONE) + ")" : "") + "</p>" : "") +
+      '<div class="hub-mlist">' + list.slice(0, 3).map(function (x) { return rowWithCalendar(model, x.ev, x.m, { event: true }); }).join("") + "</div></section>";
+  }
+
+  /* /hub/schedule: today's and this week's matches from every tournament, in the visitor's time zone */
+  function pageSchedule(model) {
+    setTitle("Schedule", "Today's and this week's matches from every Mathatised Esports tournament, shown in your own time zone.");
+    var now = Date.now(), day0 = startOfDay(now), end = addDays(day0, 7), live = [], days = {};
+    model.events.forEach(function (ev) {
+      if (ev.archive || ev.phase === "cancelled") return;
+      ev.matches.forEach(function (m) {
+        if (isLive(m, ev.doc) || onStream(m, ev.doc)) { live.push({ m: m, ev: ev }); return; }
+        var t = Date.parse(m.scheduledAt || "");
+        if (isNaN(t) || t < day0 || t >= end) return;
+        var k = startOfDay(t);
+        (days[k] = days[k] || []).push({ m: m, ev: ev });
+      });
+    });
+    live.sort(function (a, b) { return (onStream(b.m, b.ev.doc) ? 1 : 0) - (onStream(a.m, a.ev.doc) ? 1 : 0) || whenMs(a.m) - whenMs(b.m); });
+    var keys = Object.keys(days).map(Number).sort(function (a, b) { return a - b; });
+    var count = live.length + keys.reduce(function (n, k) { return n + days[k].length; }, 0);
+    var html = subnav("schedule") + head({ compact: true, title: "Schedule", share: true, lead: "Matches today and over the next 7 days." + (ZONE ? " Times are in your time zone (" + esc(ZONE) + ")." : " Times are in your time zone.") });
+    html += '<div class="container hub-body">';
+    /* rows grouped by tournament inside each day, with a link to the tournament */
+    function group(list) {
+      var byEv = [], at = {};
+      list.forEach(function (x) { if (!at[x.ev.id]) { at[x.ev.id] = { ev: x.ev, list: [] }; byEv.push(at[x.ev.id]); } at[x.ev.id].list.push(x); });
+      return byEv.map(function (g) {
+        return '<div class="hub-sched-ev"><h3><a href="' + g.ev.url + '">' + logo(g.ev.logo, g.ev.name, "hub-logo--xs") + "<span>" + esc(g.ev.name) + "</span></a></h3>" +
+          '<div class="hub-mlist">' + g.list.map(function (x) { return rowWithCalendar(model, x.ev, x.m, { round: true }); }).join("") + "</div></div>";
+      }).join("");
+    }
+    if (live.length) html += '<section class="hub-section" aria-labelledby="hub-sch-live"><h2 id="hub-sch-live"><span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live now</span></h2>' + group(live) + "</section>";
+    keys.forEach(function (k) {
+      var list = days[k].sort(function (a, b) { return whenMs(a.m) - whenMs(b.m) || (a.m.seriesNo || 0) - (b.m.seriesNo || 0); });
+      var label = k === day0 ? "Today" : k === addDays(day0, 1) ? "Tomorrow" : dayLabel(k);
+      html += '<section class="hub-section" aria-labelledby="hub-sch-' + k + '"><h2 id="hub-sch-' + k + '">' + esc(label) + (label !== dayLabel(k) ? ' <span class="hub-muted hub-small">' + esc(dayLabel(k)) + "</span>" : "") + "</h2>" + group(list) + "</section>";
+    });
+    if (!count) {
+      var soon = model.events.filter(function (e) { return e.phase === "upcoming"; });
+      html += '<p class="hub-empty">No matches are scheduled for the next 7 days.</p>' +
+        (soon.length ? '<section class="hub-section"><h2>Coming up</h2>' + eventTable(model, soon) + "</section>" : '<p><a class="hub-more" href="' + BASE + '/tournaments">See all tournaments ' + icon("arrow") + "</a></p>");
+    }
+    html += "</div>";
+    return html;
+  }
+
   /* ------------------------------------------------------------ match dialog */
   var openMatchId = null;
+  /* Set while the pop-up was opened from a shared match address (…/matches/<code>);
+     closing it goes back to the tournament's Matches page address. */
+  var matchPath = "", matchBackTitle = "";
   function openMatch(id) {
     var model = state.model, x = model && model.matches[id];
     if (!x || !dialog) return;
@@ -2256,8 +2493,20 @@
   function gameHead(t, ph) {
     return '<span class="hub-gh">' + logo(t && t.logo, t ? t.name : "?", "hub-logo--xs") + "<span>" + esc(t ? t.name : ph || "TBD") + "</span></span>";
   }
+  /* Buttons under a match: watch it live, watch the replay, add it to your calendar, copy its link */
+  function matchActions(model, ev, m) {
+    var live = isLive(m, ev.doc), air = onStream(m, ev.doc), out = [];
+    var watch = safeLink(m.watchUrl) || (air || live ? (streams(ev)[0] || {}).url || "" : "");
+    if (!m.decided && watch && (air || live || safeLink(m.watchUrl))) out.push('<a class="btn btn-gold" href="' + esc(watch) + '" target="_blank" rel="noopener noreferrer">' + icon("play") + (air || live ? "Watch live" : "Where to watch") + "</a>");
+    if (m.decided && safeLink(m.vodUrl)) out.push('<a class="btn btn-gold" href="' + esc(safeLink(m.vodUrl)) + '" target="_blank" rel="noopener noreferrer">' + icon("play") + "Watch replay</a>");
+    if (!m.decided && !live && !air && !isNaN(Date.parse(m.scheduledAt || ""))) out.push('<button type="button" class="btn btn-outline" data-ics="' + esc(m.id) + '">' + icon("calendar") + "Add to calendar</button>");
+    if (!ev.archive) out.push('<button type="button" class="btn btn-outline" data-copy="' + esc(matchUrl(ev, m)) + '">' + icon("share") + "Copy link</button>");
+    var links = [m.teamA, m.teamB].filter(Boolean).map(function (t) { return teamLink(model, t, ev, "hub-md-link"); });
+    return (out.length ? '<div class="hub-md-actions">' + out.join("") + "</div>" : "") +
+      '<p class="hub-md-links"><a href="' + ev.url + '">' + esc(ev.name) + "</a>" + (links.length ? " · " + links.join(" · ") : "") + "</p>";
+  }
   function matchDetail(model, ev, m) {
-    var live = isLive(m, ev.doc);
+    var live = isLive(m, ev.doc), air = onStream(m, ev.doc);
     var games = (m.games || []).filter(function (g) { return g.a != null || g.b != null; });
     return '<div class="hub-dialog-inner"><div class="hub-dialog-head"><p class="hub-dialog-sub">' + esc(ev.name) + " · " + esc(m.stageName) + "</p>" +
       '<h2 id="hub-match-title">' + esc(m.roundName || "Match") + (m.code ? ' <span class="hub-muted">' + esc(m.code) + "</span>" : "") + "</h2>" +
@@ -2266,18 +2515,26 @@
       '<div class="hub-md-team' + (m.winner === "a" ? " is-win" : "") + '">' + logo(m.teamA && m.teamA.logo, m.teamA ? m.teamA.name : "?", "hub-logo--md") + "<span>" + esc(m.teamA ? m.teamA.name : m.placeholderA || "TBD") + "</span></div>" +
       '<div class="hub-md-num">' + (m.decided || live ? esc(score(m, "a")) + "<i>–</i>" + esc(score(m, "b")) : "vs") + "</div>" +
       '<div class="hub-md-team' + (m.winner === "b" ? " is-win" : "") + '">' + logo(m.teamB && m.teamB.logo, m.teamB ? m.teamB.name : "?", "hub-logo--md") + "<span>" + esc(m.teamB ? m.teamB.name : m.placeholderB || "TBD") + "</span></div></div>" +
-      '<p class="hub-md-meta">' + [live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : "", esc(m.formatLabel || ""), m.status === "forfeit" ? (m.noShow ? "No show" : "Forfeit") : "", localWhen(m) ? esc(localWhen(m) + (m.scheduledAt && ZONE ? " " + ZONE : "")) : ""].filter(Boolean).join(" · ") + "</p>" +
+      '<p class="hub-md-meta">' + [air ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>On stream</span>' : live ? '<span class="hub-chip hub-chip--live"><span class="hub-dot"></span>Live</span>' : "", esc(m.formatLabel || ""), m.status === "forfeit" ? (m.noShow ? "No show" : "Forfeit") : "", localWhen(m) ? esc(localWhen(m) + (m.scheduledAt && ZONE ? " " + ZONE : "")) : ""].filter(Boolean).join(" · ") + "</p>" +
       (games.length ? '<table class="hub-table hub-table--games"><thead><tr><th scope="col">Game</th><th scope="col" class="num">' + gameHead(m.teamA, m.placeholderA) + '</th><th scope="col" class="num">' + gameHead(m.teamB, m.placeholderB) + '</th><th><span class="sr-only">Overtime</span></th></tr></thead><tbody>' +
         games.map(function (g) {
           return "<tr><td>Game " + esc(g.number) + '</td><td class="num' + (g.winner === "a" ? " is-win" : "") + '">' + esc(g.a) + '</td><td class="num' + (g.winner === "b" ? " is-win" : "") + '">' + esc(g.b) + "</td><td>" + (g.overtime ? '<span class="hub-chip">OT</span>' : "") + "</td></tr>";
         }).join("") + "</tbody></table>" : '<p class="hub-muted">' + (m.decided ? "Game scores weren't recorded for this match." : "Game scores appear here as the match is played.") + "</p>") +
-      "</div>";
+      matchActions(model, ev, m) + "</div>";
   }
   if (dialog) {
     dialog.addEventListener("click", function (e) {
       if (e.target === dialog || (e.target.closest && e.target.closest("[data-close]"))) dialog.close();
     });
-    dialog.addEventListener("close", function () { openMatchId = null; });
+    dialog.addEventListener("close", function () {
+      openMatchId = null;
+      if (matchPath && location.pathname === matchPath) {
+        history.replaceState(null, "", matchPath.replace(/\/matches\/[^/]+$/, "/matches"));
+        lastPath = location.pathname;
+        if (matchBackTitle) setTitle(matchBackTitle);
+      }
+      matchPath = "";
+    });
   }
 
   /* --------------------------------------------------------------- render */
@@ -2330,6 +2587,13 @@
     if (!b.length && location.hash === "#all") return go(BASE + "/tournaments", true); /* old "All tournaments" link */
     if (!b.length) html = pageHome(model);
     else if (b[0] === "tournaments") { if (b[1]) html = notFound("page"); else { html = pageTournaments(model); after = wireEventFilters; } }
+    /* Sign up and check in (assets/js/hub-register.js); a form being filled in is never redrawn */
+    else if ((b[0] === "register" || b[0] === "checkin") && window.HUB_SIGNUP) {
+      var su = window.HUB_SIGNUP.page(model, b, { head: head, subnav: subnav, setTitle: setTitle, notFound: notFound });
+      if (su.keep) return;
+      html = su.html; after = su.after || null;
+    }
+    else if (b[0] === "schedule" && !model.seriesMap.schedule) { if (b[1]) return go(BASE + "/schedule", true); html = pageSchedule(model); }
     else if (b[0] === ORG_KEY) html = pageOrganizer(model);
     else if (b[0] === "rankings") {
       if (b[1] === "awards" && !b[2]) {
@@ -2371,6 +2635,21 @@
       if (!ev) html = notFound("tournament");
       else if (ev.archive && b[2]) return go(ev.url, true); /* older events kept by hand have only an overview */
       else if (!b[2]) html = pageEventOverview(model, ev);
+      else if (b[2] === "matches" && b[3]) {
+        /* a shared match: the Matches page with that match's pop-up open */
+        var sm = ev.byMatchKey && (ev.byMatchKey[b[3]] || ev.byMatchKey[slugify(b[3])]) || ev.matches.filter(function (m) { return m.id === b[3]; })[0];
+        if (!sm || b[4]) return go(ev.url + "/matches", true);
+        html = pageEventMatches(model, ev);
+        var title = sideName(sm, "a") + (sm.decided ? " " + score(sm, "a") + "–" + score(sm, "b") + " " : " vs ") + sideName(sm, "b") + " · " + ev.name;
+        after = function () {
+          wireMatchFilters();
+          setTitle(title, title + (sm.roundName ? " (" + sm.roundName + ")" : "") + ": game-by-game scores.");
+          var open = dialog && dialog.open && openMatchId === sm.id;
+          matchBackTitle = "Matches · " + ev.name;
+          if (!open) openMatch(sm.id);
+          matchPath = location.pathname;
+        };
+      }
       else if (b[2] === "matches") { html = pageEventMatches(model, ev); after = wireMatchFilters; }
       else if (b[2] === "teams") html = pageEventTeams(model, ev);
       else {
@@ -2480,7 +2759,9 @@
       boards: BOARDS, defMonths: DEF_MONTHS, inactiveMonths: INACTIVE_MONTHS, newSeries: E_NEWN,
       boardEvents: boardEvents, computeRanking: computeRanking, rankActive: rankActive, samePts: samePts, inBoard: inBoard,
       ratingOf: ratingOf, ratingRows: ratingRows, ratedFormats: ratedFormats, ratingShown: ratingShown, winChance: winChance,
-      evDate: evDate, isInactive: isInactive, lastPlayed: lastPlayed, safeImg: safeImg, score: score, fmtPts: fmtPts, ordinal: ordinal
+      evDate: evDate, isInactive: isInactive, lastPlayed: lastPlayed, safeImg: safeImg, score: score, fmtPts: fmtPts, ordinal: ordinal,
+      /* schedule, live matches, profiles and links (Discord commands, the assistant, the sitemap) */
+      isPublic: isPublic, isLive: isLive, onStream: onStream, regState: regState, matchUrl: matchUrl, sideName: sideName, safeLink: safeLink, streams: streams
     });
     return;
   }
