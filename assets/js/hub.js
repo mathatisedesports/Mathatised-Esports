@@ -202,10 +202,13 @@
       var listed = {};
       index.events.forEach(function (s) { listed[s.id] = true; });
       Object.keys(state.docs).forEach(function (id) { if (!listed[id]) { delete state.docs[id]; changed = true; } });
-      /* Fetch events we don't have yet, or whose summary says they changed. */
+      /* Fetch events we don't have yet, or whose summary says they changed. "rev" is a
+         fingerprint of the whole published page, so it also catches team merges and
+         renames that don't change the tournament itself (older tools only send updatedAt). */
       var need = index.events.filter(function (s) {
         var d = state.docs[s.id];
-        return !d || !d.event || d.event.updatedAt !== s.updatedAt || s.phase === "live";
+        if (!d || !d.event || s.phase === "live") return true;
+        return s.rev ? d.event.rev !== s.rev : d.event.updatedAt !== s.updatedAt;
       });
       return Promise.all(need.map(function (s) {
         return getJSON("/api/event?id=" + encodeURIComponent(s.id)).then(function (d) {
@@ -2701,7 +2704,9 @@
 
   /* The last data this browser saw, so the Hub appears instantly on the next
      visit while fresh data loads in the background. */
-  var CACHE_KEY = "hub-cache-v1";
+  /* v2: copies saved before event fingerprints ("rev") could miss team merges, so they're dropped. */
+  var CACHE_KEY = "hub-cache-v2";
+  try { localStorage.removeItem("hub-cache-v1"); } catch (e) {}
   /* Saving is heavy (all the data as text), so during live events it happens at
      most once a minute, plus when the visitor leaves or switches tabs. */
   var savedAt = 0, saveDue = false;
