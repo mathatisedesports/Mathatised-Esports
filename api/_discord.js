@@ -8,6 +8,7 @@
      /bot-block     staff: block someone from the assistant for a while
      /bot-unblock   staff: lift a block early and clear their strikes
      /bot-strikes   staff: see someone's strikes and block
+     /help          everyone: lists every command (staff commands only for staff)
    Staff = members with Discord's "Timeout Members" permission (admins always).
 
    Vercel environment variables:
@@ -67,6 +68,32 @@ COMMANDS.push.apply(COMMANDS, hubCommands.COMMANDS);
 /* Team check-in (/checkin): api/_checkin.js */
 const checkinCommand = require("./_checkin.js");
 COMMANDS.push(checkinCommand.COMMAND);
+
+/* /help: lists every command above, so it is always up to date. Staff commands only for staff. */
+COMMANDS.push({ name: "help", type: 1, description: "See everything this bot can do", contexts: [0], integration_types: [0] });
+
+function commandLine(c) {
+  const args = (c.options || []).map((o) => (o.required ? "<" + o.name + ">" : "[" + o.name + "]")).join(" ");
+  const what = String(c.description || "").replace(/^Staff:\s*/, "");
+  return "`/" + c.name + (args ? " " + args : "") + "`  " + what.charAt(0).toUpperCase() + what.slice(1);
+}
+
+function handleHelp(i) {
+  const everyone = COMMANDS.filter((c) => !c.default_member_permissions && c.name !== "help");
+  const staff = COMMANDS.filter((c) => c.default_member_permissions);
+  const fields = [];
+  if (isStaff(i) && staff.length) fields.push({ name: "Staff only", value: staff.map(commandLine).join("\n").slice(0, 1024) });
+  const embed = {
+    color: 0xe8b931,
+    title: "Mathatised Esports bot: commands",
+    description: (everyone.map(commandLine).join("\n") +
+      "\n\n`<…>` = needed, `[…]` = optional. Type `/` and pick a command to see its options." +
+      "\nMore on the [Tournament Hub](" + SITE_URL + "/hub).").slice(0, 4000),
+    fields,
+    footer: { text: "Mathatised Esports" }
+  };
+  return { status: 200, body: { type: 4, data: { embeds: [embed], flags: 64, allowed_mentions: { parse: [] } } } };
+}
 
 const BUSY = "Phew, everyone's asking at once right now! 😅 Give me a minute and ask again. In the meantime, the latest announcements might already have your answer 👀";
 const UNAVAILABLE = "Ah, I'm having a little moment and can't answer right now 🙏 Try again in a bit, check the announcements or the rulebook (" + RULEBOOK + "), or open a ticket and the team will help you out.";
@@ -285,9 +312,10 @@ async function handleInteraction(opts) {
   if (i.type === 2 && i.data) {
     if (i.data.name === "ask") return handleAsk(i, opts);
     if (i.data.name === "checkin") return checkinCommand.handle(i, opts, { isStaff });
+    if (i.data.name === "help") return handleHelp(i);
     if (i.data.name === "bot-block" || i.data.name === "bot-unblock" || i.data.name === "bot-strikes") return handleStaff(i, opts);
   }
-  return privateMessage("I don't know that command. Try `/ask`.");
+  return privateMessage("I don't know that command. Try `/help` to see them all.");
 }
 
 /* ---------------------------------------------------------------------------
