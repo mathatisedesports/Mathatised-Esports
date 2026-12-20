@@ -163,7 +163,9 @@ function describe(parts, index, docs, site) {
     if (b === 'rating' && rated) return { title: 'Skill rating', desc: 'The Mathatised Esports skill rating for players and teams: it goes up with every series won and down with every series lost.' };
     const boards = ((hub.rankings || {}).boards) || [];
     const board = boards.find((x) => x.key === b);
-    return { title: `${board && board.key !== 'overall' ? board.name + ' ' : ''}Rankings`, desc: 'Player and team rankings from every Mathatised Esports tournament. Tap any points total to see how it was earned.' };
+    // Rating hidden: /hub/rankings/rating just shows the Rankings page, so tell Google the main one is /hub/rankings.
+    if (b === 'rating') return { title: 'Rankings', desc: 'Player and team rankings from every Mathatised Esports tournament. Tap any points total to see how it was earned.', canonical: '/hub/rankings' };
+    return { title:`${board && board.key !== 'overall' ? board.name + ' ' : ''}Rankings`, desc: 'Player and team rankings from every Mathatised Esports tournament. Tap any points total to see how it was earned.' };
   }
   if ((a === 'teams' || a === 'players') && !b) {
     return { title: a === 'teams' ? 'Teams' : 'Players', desc: `Every ${a === 'teams' ? 'team' : 'player'} that has played a Mathatised Esports tournament, with results, titles and ${rated ? 'ratings' : 'rankings'}.` };
@@ -264,7 +266,7 @@ function attr(s) {
 function setMeta(html, re, tag) { return re.test(html) ? html.replace(re, tag) : html; }
 function inject(html, info, urlPath) {
   const title = `${info.title} | Tournament Hub | Mathatised Esports`;
-  const url = SITE_URL + urlPath;
+  const url = SITE_URL + (info.canonical || urlPath);
   let out = html;
   out = out.replace(/<title>[^<]*<\/title>/, `<title>${attr(title)}</title>`);
   out = setMeta(out, /<meta name="description" content="[^"]*">/, `<meta name="description" content="${attr(info.desc)}">`);
