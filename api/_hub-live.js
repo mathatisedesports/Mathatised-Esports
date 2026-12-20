@@ -109,7 +109,7 @@ function nextMatches(E, X) {
 function lastMatch(X) {
   const out = [];
   X.entries.forEach((e) => {
-    if (!e.team || e.ev.archive) return;
+    if (!e.team || e.ev.archive || e.ev.phase === 'cancelled') return;
     e.ev.matches.forEach((m) => { if (m.decided && ((m.teamA && m.teamA.id === e.team.id) || (m.teamB && m.teamB.id === e.team.id))) out.push({ m, ev: e.ev, team: e.team }); });
   });
   const when = (x) => at(x.m) || 0;

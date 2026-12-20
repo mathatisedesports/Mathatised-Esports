@@ -8,7 +8,7 @@
      /bot-block     staff: block someone from the assistant for a while
      /bot-unblock   staff: lift a block early and clear their strikes
      /bot-strikes   staff: see someone's strikes and block
-     /help          everyone: lists every command (staff commands only for staff)
+     /help          everyone: lists the commands everyone can use (never the staff ones)
    Staff = members with Discord's "Timeout Members" permission (admins always).
 
    Vercel environment variables:
@@ -69,7 +69,7 @@ COMMANDS.push.apply(COMMANDS, hubCommands.COMMANDS);
 const checkinCommand = require("./_checkin.js");
 COMMANDS.push(checkinCommand.COMMAND);
 
-/* /help: lists every command above, so it is always up to date. Staff commands only for staff. */
+/* /help: lists every command above for everyone, so it is always up to date. Staff commands are never listed. */
 COMMANDS.push({ name: "help", type: 1, description: "See everything this bot can do", contexts: [0], integration_types: [0] });
 
 function commandLine(c) {
@@ -78,18 +78,14 @@ function commandLine(c) {
   return "`/" + c.name + (args ? " " + args : "") + "`  " + what.charAt(0).toUpperCase() + what.slice(1);
 }
 
-function handleHelp(i) {
+function handleHelp() {
   const everyone = COMMANDS.filter((c) => !c.default_member_permissions && c.name !== "help");
-  const staff = COMMANDS.filter((c) => c.default_member_permissions);
-  const fields = [];
-  if (isStaff(i) && staff.length) fields.push({ name: "Staff only", value: staff.map(commandLine).join("\n").slice(0, 1024) });
   const embed = {
     color: 0xe8b931,
     title: "Mathatised Esports bot: commands",
     description: (everyone.map(commandLine).join("\n") +
       "\n\n`<…>` = needed, `[…]` = optional. Type `/` and pick a command to see its options." +
       "\nMore on the [Tournament Hub](" + SITE_URL + "/hub).").slice(0, 4000),
-    fields,
     footer: { text: "Mathatised Esports" }
   };
   return { status: 200, body: { type: 4, data: { embeds: [embed], flags: 64, allowed_mentions: { parse: [] } } } };
@@ -312,7 +308,7 @@ async function handleInteraction(opts) {
   if (i.type === 2 && i.data) {
     if (i.data.name === "ask") return handleAsk(i, opts);
     if (i.data.name === "checkin") return checkinCommand.handle(i, opts, { isStaff });
-    if (i.data.name === "help") return handleHelp(i);
+    if (i.data.name === "help") return handleHelp();
     if (i.data.name === "bot-block" || i.data.name === "bot-unblock" || i.data.name === "bot-strikes") return handleStaff(i, opts);
   }
   return privateMessage("I don't know that command. Try `/help` to see them all.");

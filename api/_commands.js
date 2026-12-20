@@ -112,7 +112,9 @@ function profile(c, i, kind) {
   const titles = X.entries.filter((e) => e.place && e.place.final && e.place.from === 1 && e.ev.phase === "past" && (!e.role || e.role === "starter"));
   fields.push({ name: "Titles", value: String(titles.length), inline: true });
   fields.push({ name: "Tournaments", value: String(X.entries.length), inline: true });
-  if (kind === "players" && X.latestTeam) fields.push({ name: "Team", value: `[${md(X.latestTeam.team.name)}](${url("/hub/teams/" + X.latestTeam.key)})`, inline: true });
+  /* The team from their latest tournament that was not cancelled */
+  const teamEntry = kind === "players" ? X.entries.find((e) => e.ev.phase !== "cancelled" && e.team && e.teamKey) : null;
+  if (teamEntry) fields.push({ name: "Team", value: `[${md(teamEntry.team.name)}](${url("/hub/teams/" + teamEntry.teamKey)})`, inline: true });
   const next = live.nextMatches(E, X)[0];
   if (next) fields.push({ name: "Next match", value: matchLine(E, next), inline: false });
   const last = live.lastMatch(X);
@@ -121,7 +123,8 @@ function profile(c, i, kind) {
     const res = last.m.winner === side ? "Won" : last.m.winner === "draw" ? "Drew" : "Lost";
     fields.push({ name: "Last result", value: `${res} · ${matchLine(E, last)}`, inline: false });
   }
-  const latest = X.entries[0];
+  /* A cancelled tournament never counts as the latest one */
+  const latest = X.entries.find((e) => e.ev.phase !== "cancelled");
   if (latest && !next) fields.push({ name: "Latest tournament", value: `[${md(latest.ev.name)}](${url(latest.ev.url)})${latest.place ? " · " + placeText(E, latest.place) + (latest.ev.phase === "past" ? "" : " so far") : ""}`, inline: false });
   const more = hits.length > 1 ? `Also found: ${hits.slice(1, 4).map((x) => md(x.name)).join(", ")}` : "";
   return { embeds: [embed({ title: X.name, url: url(`/hub/${kind}/${X.key}`), thumbnail: img(E, kind === "teams" ? X.logo : X.photo), description: [titles.length ? "🏆 " + titles.slice(0, 3).map((e) => md(e.ev.name)).join(", ") + " Champion" : "", more].filter(Boolean).join("\n") || undefined, fields })] };

@@ -658,7 +658,7 @@
           r.placeSum += e.place.from; r.placed++;
         }
         if (pts > 0 && evDate(e.ev) > r.last) r.last = evDate(e.ev);
-        r.results.push({ ev: e.ev, place: e.place, pts: pts, base: P.base, factor: P.factor, bonus: P.bonus, share: share, role: e.role });
+        r.results.push({ ev: e.ev, place: e.place, pts: pts, base: P.base, factor: P.factor, bonus: P.bonus, share: share, role: e.role, noPlay: !!P.noPlay });
       });
       if (!r.events) return;
       r.avg = r.placed ? r.placeSum / r.placed : 999;
@@ -828,10 +828,32 @@
   }
   /* Ranking points of one result: (place points × size × field strength + upset bonus) × share */
   function entryPts(model, e, share) {
+    /* A team that never played a game (every match lost by forfeit or no show) gets no points */
+    if (didNotPlay(e)) return { pts: 0, base: 0, factor: 1, bonus: 0, noPlay: true };
     var base = e.place ? placePoints(e.place.from) * sizeFactor(e.ev) : 0;
     var E = ELO_POINTS ? ratingOf(model).ev[e.ev.id] : null;
     var f = E ? E.factor : 1, bonus = E && e.team ? E.bonus[e.team.id] || 0 : 0;
     return { pts: (base * f + bonus) * share, base: base * share, factor: f, bonus: bonus * share };
+  }
+  /* True when the team (or 1v1 player) of this entry took part in matches but lost every
+     one of them by forfeit or no show, so never played a game. A forfeit win counts as
+     playing: that team turned up. Worked out once per tournament. */
+  function didNotPlay(e) {
+    if (!e.team || !e.ev || !e.ev.matches) return false;
+    var ev = e.ev;
+    if (!ev._noPlay) {
+      var seen = {}, played = {};
+      ev.matches.forEach(function (m) {
+        if (!m.decided || !m.teamA || !m.teamB) return;
+        [["a", m.teamA.id], ["b", m.teamB.id]].forEach(function (s) {
+          seen[s[1]] = true;
+          if (m.status !== "forfeit" || m.winner === s[0]) played[s[1]] = true;
+        });
+      });
+      ev._noPlay = {};
+      Object.keys(seen).forEach(function (id) { if (!played[id]) ev._noPlay[id] = true; });
+    }
+    return !!ev._noPlay[e.team.id];
   }
   function fmtRating(r) { return String(Math.round(r)); }
   function fmtDelta(d) { var n = Math.round(d); return n > 0 ? "+" + n : n < 0 ? "−" + Math.abs(n) : "±0"; }
@@ -886,7 +908,7 @@
   function formChip(res) {
     var p = res.place, from = p ? p.from : 0;
     var label = !p ? "–" : p.to > p.from ? p.from + "–" + p.to : ordinal(p.from);
-    var tip = res.ev.name + " · " + (p ? rankLabel(p.from, p.to) : "no placement") + " · " + fmtPts(res.pts) + " pts" + (res.share < 1 ? " (substitute)" : "") + ptsBreakdown(res);
+    var tip = res.ev.name + " · " + (p ? rankLabel(p.from, p.to) : "no placement") + " · " + fmtPts(res.pts) + " pts" + (res.noPlay ? " (didn't play a game)" : res.share < 1 ? " (substitute)" : "") + ptsBreakdown(res);
     return '<a class="hub-form' + (p && p.final && from <= 3 ? " hub-form--" + from : "") + (res.share < 1 ? " hub-form--sub" : "") + '" href="' + res.ev.url + '" title="' + esc(tip) + '">' + esc(label) + "</a>";
   }
   /* " = 100 place × 1.12 field strength + 6.3 upset bonus" */
@@ -969,6 +991,7 @@
   /* One result as steps with a running total: [what, total so far] */
   function ptsSteps(res) {
     var p = res.place, sz = sizeFactor(res.ev), f = res.factor || 1;
+    if (res.noPlay) return [[(p ? rankLabel(p.from, p.to) + " place" : "No final place") + ", but didn't play a game", 0]];
     var bonus = res.share ? (res.bonus || 0) / res.share : 0;
     var v = p ? placePoints(p.from) : 0, steps = [[p ? rankLabel(p.from, p.to) + " place" : "No final place", v]];
     if (sz !== 1) { v *= sz; steps.push([res.ev.teamCount + (res.ev.solo ? " players" : " teams") + ": ×" + fmtPts(sz), v]); }
@@ -1025,6 +1048,7 @@
       (ELO_POINTS ? "<li><b>Tougher tournaments:</b> stronger teams than usual means more points (up to ×" + Math.round(F_MAX * 100) / 100 + "), weaker teams means fewer (down to ×" + Math.round(F_MIN * 100) / 100 + ").</li>" +
         "<li><b>Series wins:</b> every series you win adds up to " + fmtPts(UPSET) + " bonus points. Beating a stronger team gives the most.</li>" : "") +
       "<li><b>Substitutes</b> get " + (SUB === 0.5 ? "half" : Math.round(SUB * 100) + "%") + " of their team's points.</li>" +
+      "<li><b>No games played:</b> a team that didn't play a single game at a tournament gets no points for it.</li>" +
       "</ul></div>" +
       "<div>" + exampleBox("Example", ex, ["Total", fmtPts(v) + " points"]) +
       '<p class="hub-muted hub-small">Tap any points number in the table to see how it was worked out.</p></div>' +
