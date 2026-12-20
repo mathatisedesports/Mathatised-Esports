@@ -146,6 +146,12 @@
         m++; if (m > 11) { m = 0; y++; }
       }
     }
+    /* one-off changes to a single weekend (config: regionals.changes) */
+    var ch = cfg.changes || {};
+    list = list.map(function (e) {
+      var c = ch[e.date];
+      return c ? { date: e.date, region: c.region || e.region, type: c.type || e.type, format: c.format || (c.type && c.type !== "showdown" ? undefined : e.format) } : e;
+    });
     list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     var count = {};
     var today = new Date().toISOString().slice(0, 10);

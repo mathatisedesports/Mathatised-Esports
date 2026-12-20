@@ -210,6 +210,12 @@ function expandRegionals(cfg, weeksAhead, nowMs) {
       m++; if (m > 11) { m = 0; y++; }
     }
   }
+  /* one-off changes to a single weekend (config: regionals.changes) */
+  const ch = cfg.changes || {};
+  list.forEach((e, i) => {
+    const c = ch[e.date];
+    if (c) list[i] = { date: e.date, region: c.region || e.region, type: c.type || e.type, format: c.format || (c.type && c.type !== "showdown" ? undefined : e.format) };
+  });
   list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const count = {};
   const today = new Date(now).toISOString().slice(0, 10);
@@ -251,7 +257,7 @@ async function getRegionalsSchedule() {
     regionalsCache = {
       at: Date.now(),
       text: (past.length ? "Recently finished:\n" + past.map(line).join("\n") + "\n" : "") + "Coming up:\n" + ahead.map(line).join("\n") +
-        "\nEvery month follows the same pattern: weekends 1–3 = " + ((cfg.monthly && cfg.monthly.weekends) || []).join(", ") + " Regionals, last weekend = MECS Middle East Showdown (1v1 or 3v3 depending on the month)."
+        "\nEvery month follows the same pattern: weekends 1–3 = " + ((cfg.monthly && cfg.monthly.weekends) || []).join(", ") + " Regionals, last weekend = MECS Middle East Showdown (1v1 or 3v3 depending on the month). When a weekend in the list above is different (for example a Showdown held in EU instead), the list is right: give that."
     };
   } catch (e) {
     console.warn("[assistant] regionals schedule unavailable:", e.message);
