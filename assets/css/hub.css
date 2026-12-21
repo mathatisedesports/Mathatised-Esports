@@ -185,6 +185,8 @@
 
 /* ---- cards ---- */
 .hub-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+/* Latest results: the cards stretch to fill the row (no empty space at the end) */
+.hub-cards--fit { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .hub-card { display: flex; flex-direction: column; gap: 8px; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); text-decoration: none; box-shadow: var(--shadow); transition: border-color .15s, transform .15s; }
 .hub-card:hover { border-color: var(--gold); transform: translateY(-2px); }
 .hub-card h3 { margin: 0; font-size: 1.1rem; }

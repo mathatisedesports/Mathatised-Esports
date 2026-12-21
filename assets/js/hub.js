@@ -309,8 +309,53 @@
         offset += list.length;
       }
     }
+    splitShared(rows, stages);
     return rows;
   }
+  /* Teams knocked out in the same round get their own place (5th, 6th…, not "5th–6th"):
+     teams that played a game first, then more games won minus lost, then the tool's order
+     (starting seed), counting games in the stage they went out in. Same order as the tool.
+     They still get the points of the shared place (ptsFrom). Teams still playing keep sharing. */
+  function splitShared(rows, stages) {
+    var stats = {};
+    function statsOf(name) {
+      if (stats[name]) return stats[name];
+      var played = {}, diff = {};
+      stages.filter(function (st) { return st.name === name; }).forEach(function (st) {
+        realMatches({ stages: [st] }).forEach(function (m) {
+          if (!m.decided || !m.teamA || !m.teamB) return;
+          var a = Number(m.scoreA != null ? m.scoreA : m.seriesA) || 0, b = Number(m.scoreB != null ? m.scoreB : m.seriesB) || 0;
+          [["a", m.teamA.id, a - b], ["b", m.teamB.id, b - a]].forEach(function (s) {
+            if (m.status !== "forfeit" || m.winner === s[0]) played[s[1]] = true;
+            if (m.status !== "forfeit") diff[s[1]] = (diff[s[1]] || 0) + s[2];
+          });
+        });
+      });
+      return (stats[name] = { played: played, diff: diff });
+    }
+    var i = 0;
+    while (i < rows.length) {
+      var j = i;
+      while (j + 1 < rows.length && rows[j + 1].from === rows[i].from && rows[j + 1].to === rows[i].to) j++;
+      if (j > i && rows[i].status !== "alive") {
+        var S = statsOf(rows[i].stage), played = S.played, diff = S.diff;
+        var group = rows.slice(i, j + 1).map(function (r, k) { return { r: r, k: k }; });
+        group.sort(function (x, y) {
+          var px = played[x.r.team.id] ? 1 : 0, py = played[y.r.team.id] ? 1 : 0;
+          return (py - px) || ((diff[y.r.team.id] || 0) - (diff[x.r.team.id] || 0)) || (x.k - y.k);
+        });
+        var from = rows[i].from, to = rows[i].to;
+        group.forEach(function (g, k) {
+          g.r.ptsFrom = from; g.r.sharedTo = to;
+          g.r.from = g.r.to = from + k;
+          rows[i + k] = g.r;
+        });
+      }
+      i = j + 1;
+    }
+  }
+  /* The place a result's points come from (shared by teams knocked out in the same round) */
+  function ptsPlace(p) { return p.ptsFrom || p.from; }
 
   function buildModel() {
     var index = state.index;
@@ -830,7 +875,7 @@
   function entryPts(model, e, share) {
     /* A team that never played a game (every match lost by forfeit or no show) gets no points */
     if (didNotPlay(e)) return { pts: 0, base: 0, factor: 1, bonus: 0, noPlay: true };
-    var base = e.place ? placePoints(e.place.from) * sizeFactor(e.ev) : 0;
+    var base = e.place ? placePoints(ptsPlace(e.place)) * sizeFactor(e.ev) : 0;
     var E = ELO_POINTS ? ratingOf(model).ev[e.ev.id] : null;
     var f = E ? E.factor : 1, bonus = E && e.team ? E.bonus[e.team.id] || 0 : 0;
     return { pts: (base * f + bonus) * share, base: base * share, factor: f, bonus: bonus * share };
@@ -993,7 +1038,7 @@
     var p = res.place, sz = sizeFactor(res.ev), f = res.factor || 1;
     if (res.noPlay) return [[(p ? rankLabel(p.from, p.to) + " place" : "No final place") + ", but didn't play a game", 0]];
     var bonus = res.share ? (res.bonus || 0) / res.share : 0;
-    var v = p ? placePoints(p.from) : 0, steps = [[p ? rankLabel(p.from, p.to) + " place" : "No final place", v]];
+    var v = p ? placePoints(ptsPlace(p)) : 0, steps = [[p ? rankLabel(p.from, p.to) + " place" + (ptsPlace(p) !== p.from ? " (same points as " + ordinal(ptsPlace(p)) + ": out in the same round)" : "") : "No final place", v]];
     if (sz !== 1) { v *= sz; steps.push([res.ev.teamCount + (res.ev.solo ? " players" : " teams") + ": ×" + fmtPts(sz), v]); }
     if (Math.abs(f - 1) >= 0.005) { v *= f; steps.push([(f > 1 ? "Stronger teams than usual" : "Weaker teams than usual") + ": ×" + f.toFixed(2), v]); }
     if (bonus >= 0.05) { v += bonus; steps.push(["Series wins bonus: +" + fmtPts(bonus), v]); }
@@ -1048,6 +1093,7 @@
       (ELO_POINTS ? "<li><b>Tougher tournaments:</b> stronger teams than usual means more points (up to ×" + Math.round(F_MAX * 100) / 100 + "), weaker teams means fewer (down to ×" + Math.round(F_MIN * 100) / 100 + ").</li>" +
         "<li><b>Series wins:</b> every series you win adds up to " + fmtPts(UPSET) + " bonus points. Beating a stronger team gives the most.</li>" : "") +
       "<li><b>Substitutes</b> get " + (SUB === 0.5 ? "half" : Math.round(SUB * 100) + "%") + " of their team's points.</li>" +
+      "<li><b>Out in the same round:</b> teams knocked out in the same round get the same points, even with different places.</li>" +
       "<li><b>No games played:</b> a team that didn't play a single game at a tournament gets no points for it.</li>" +
       "</ul></div>" +
       "<div>" + exampleBox("Example", ex, ["Total", fmtPts(v) + " points"]) +
@@ -1597,7 +1643,7 @@
     if (soon.length) html += '<section class="hub-section" aria-labelledby="hub-soon">' + secHead("hub-soon", "Coming up") + eventTable(model, soon) + "</section>";
     var done = model.events.filter(function (e) { return e.phase === "past"; }).slice(0, 3);
     if (done.length) html += '<section class="hub-section" aria-labelledby="hub-latest">' + secHead("hub-latest", "Latest results", ["All tournaments", BASE + "/tournaments"]) +
-      '<div class="hub-cards">' + done.map(function (e) { return resultCard(model, e); }).join("") + "</div></section>";
+      '<div class="hub-cards hub-cards--fit">' + done.map(function (e) { return resultCard(model, e); }).join("") + "</div></section>";
     html += rankTeaser(model);
     html += '<section class="hub-section" aria-labelledby="hub-series">' + secHead("hub-series", "Series") + '<div class="hub-cards">' +
       model.series.filter(function (s) { return s.events.length; }).map(function (s) {
