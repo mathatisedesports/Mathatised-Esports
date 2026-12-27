@@ -57,7 +57,7 @@ These Rules establish the standing rules governing the Rocket League competition
 2.5 — Registration
 - Registration is generally first-come, first-served, provided that all applicable eligibility and tournament-specific requirements are satisfied.
 - Registration must be completed before the announced deadline.
-- A Team may register up to one substitute.
+- A 2v2 or 3v3 Team may register up to one substitute. There are no substitutes in 1v1.
 - Roster additions and changes are permitted until registration closes. Once registration closes, the roster is locked except where these Rules or an Administrator-approved exceptional circumstance permits otherwise.
 - If a registered Team withdraws or fails to participate before the tournament begins, Mathatised may reopen the vacated slot or offer it to another eligible Team or Player at its discretion.
 2.6 — Check-In and Match Readiness
@@ -84,15 +84,16 @@ These Rules establish the standing rules governing the Rocket League competition
 - Mathatised may change the structure, schedule, advancement procedure, or other tournament mechanics when exceptional circumstances make such action reasonably necessary to preserve fair competition, competitive integrity, or tournament continuity.
 - Material changes will be communicated to affected Teams where reasonably possible. Teams do not have a general right to require structural changes.
 2.9 — MECS Regionals
-- MECS Regionals are regional Rocket League tournaments operated by Mathatised Esports and held on weekends. Tournaments rotate between regions, including APAC, EU, and Middle East, and each tournament is a separate, independent competition.
+- MECS Regionals are regional Rocket League tournaments operated by Mathatised Esports and held on weekends. Tournaments are held in different regions, including the Middle East and EU, and each tournament is a separate, independent competition.
 - The purpose of MECS Regionals is to give players a regular, professionally organized competitive platform where they can grow, showcase their skills, compete against other talented players, get noticed, and build recognition and a name for themselves within the community.
+- MECS Regionals tournaments may be played as 1v1, 2v2, or 3v3. The format of each tournament is part of its name; for example, MECS EU 3v3 II is the second 3v3 tournament held in EU.
 - Each MECS Regionals tournament is played over two days, Saturday and Sunday.
-- Each tournament has eight (8) Teams and is played as a double elimination bracket.
-- Each Team registers a main lineup of two (2) Players and may register one (1) optional substitute, in accordance with Section 3.6.
-- Eligibility for MECS Regionals is determined by the combined MMR requirement in Section 3.13. There is no minimum rank requirement.
+- Each tournament has eight (8) Teams, or eight (8) Players in 1v1, and is played as a double elimination bracket.
+- Main lineups and optional substitutes for each format are set out in Section 3.6.
+- Eligibility for MECS Regionals is determined by the rank requirement in Section 3.13.
 - The default server for each region is set out in Sections 4.2 and 4.6.
 - All MECS Regionals matches are livestreamed with casting and commentary on Mathatised Esports’ official platforms, in accordance with Section 10.
-- The region, dates, schedule, and registration details for each tournament are announced separately. All other provisions of these Rules apply to MECS Regionals unless this Section or a tournament-specific rule states otherwise.
+- The region, format, dates, schedule, and registration details for each tournament are announced separately. All other provisions of these Rules apply to MECS Regionals unless this Section or a tournament-specific rule states otherwise.
 3. Player & Team Eligibility
 3.1 — Age Requirement
 - Players must be at least 13 years old, or older where a higher minimum age is required by applicable local law.
@@ -127,7 +128,7 @@ These Rules establish the standing rules governing the Rocket League competition
 - Mathatised may require a Player or Team to change a name at any time where reasonably necessary. Refusal to comply may result in removal from competition.
 - Names should remain consistent throughout a tournament unless an Administrator approves a change.
 3.6 — Team Roster and Captain / Point of Contact
-- Roster limits are: 1v1 — one Starter plus up to one optional substitute; 2v2 — two Starters plus up to one optional substitute; 3v3 — three Starters plus up to one optional substitute.
+- Roster limits are: 1v1 — one Player, with no substitute; 2v2 — two Starters plus up to one optional substitute; 3v3 — three Starters plus up to one optional substitute.
 - A substitute is optional and there may be no more than one registered substitute per Team.
 - Each Team must designate one registered Player as its Captain / Point of Contact (POC) at registration.
 - The POC is the Team’s primary administrative and communication contact and is responsible for submitting Team information and handling official communications with Administrators.
@@ -169,13 +170,14 @@ These Rules establish the standing rules governing the Rocket League competition
 - Mathatised reviews registrations for eligibility and applicable tournament requirements.
 - Once a Team has been reviewed and accepted, Mathatised will add it to the designated Registered channel. Being added to the Registered channel means the Team is officially confirmed as registered.
 - Registration confirmation may later be reversed if new information establishes ineligibility, inaccurate information, unauthorized account use, or a rule or integrity violation.
-3.13 — MECS Regionals Eligibility (Combined MMR Requirement)
-- MECS Regionals have no minimum rank requirement. Players of any rank may participate, provided the Team meets the combined MMR requirement in this Section.
-- The two Players in a Team's main lineup must have a combined peak MMR of at least 2,800.
-- A tolerance of 50 MMR applies to this requirement. A Team whose main lineup has a combined peak MMR of 2,750 or higher meets the requirement.
-- A Player’s peak MMR is that Player’s highest peak MMR across all formats, including 1v1, 2v2, and 3v3. The Team’s combined peak MMR is the sum of the two main-lineup Players’ peak MMR.
-- The requirement applies only to the two main-lineup Players. A registered substitute does not count towards the combined MMR requirement.
-- Mathatised may verify MMR and account history in accordance with Sections 3.2, 3.3, and 3.10.
+3.13 — MECS Regionals Eligibility (Rank Requirement)
+- From January 2027, each main-lineup Player in a MECS Regionals tournament must meet the peak rank requirement for that tournament’s format. The requirement is the same in every region.
+- 1v1: the Player must have a peak rank of Supersonic Legend (SSL).
+- 2v2 and 3v3: every main-lineup Player must have a peak rank of Grand Champion (GC) or above.
+- A Player’s peak rank is the highest rank that Player has ever reached in any ranked mode, including 1v1, 2v2, and 3v3. It does not need to be reached in the format being played. For example, a Player who has reached SSL in 2v2 meets the requirement for a 1v1 tournament.
+- The requirement applies only to main-lineup Players. A registered substitute does not need to meet the rank requirement.
+- Community cups and other tournaments announced as open rank have no rank requirement.
+- Mathatised may verify rank and account history in accordance with Sections 3.2, 3.3, and 3.10.
 4. Gameplay & Match Procedures
 4.1 — Match Settings
 - Unless a tournament-specific rule states otherwise, matches use standard Rocket League competitive settings.
@@ -471,12 +473,14 @@ These Rules establish the standing rules governing the Rocket League competition
 - Each tournament’s prize pool, currency, and number of paid placements are announced separately.
 - Only Players and Teams that remain eligible under these Rules at the time of payment are eligible to receive prizes.
 - Mathatised may withhold or remove prize eligibility where a Player or Team is disqualified or otherwise loses eligibility under these Rules.
+- For MECS Regionals, announced prize amounts are gross amounts. Any applicable taxes, bank or transfer charges, international payment fees, or currency conversion costs will be deducted from the prize. The winner receives the amount that remains after these deductions, so the amount received may be less than the announced amount.
 11.2 — Prize Recipient
 - For each paid placement, the winning Team must designate one person to receive the Team’s prize.
 - The designated recipient is responsible for distributing the Team’s prize among its teammates.
 - Mathatised is not responsible for resolving disputes between teammates regarding the internal division of a Team prize after payment has been made to the designated recipient.
 11.3 — Prize Payment Timing
 - Except for MECS Regionals, prize payments will generally be made within seven (7) working days of the final results being confirmed for the applicable tournament, subject to timely provision of the required funds and recipient information under this Section.
+- Prize payments for MECS Regionals will be made on or around the 15th of the calendar month following the month in which that tournament’s Grand Final is played, and earlier where possible, subject to timely provision of the required funds and recipient information under this Section. For example, prizes for a MECS Regional completed in January will be paid on or around 15 February.
 - International payments may take additional time because of international transfer processing and requirements outside Mathatised’s direct control.
 11.4 — Recipient Unable to Receive Payment
 - If a winning Player cannot reasonably receive the prize directly, Mathatised may allow the Player to nominate another person, such as a parent, guardian, or family member, to receive payment on the Player’s behalf.

@@ -21,23 +21,23 @@
   var QUICK_ANSWERS = [
     { q: "How do I enter MECS Regionals?", chip: true,
       k: ["register", "registration", "sign up", "signup", "join mecs", "enter", "regional", "how to join", "how do i join", "apac", "eu"],
-      a: "Registration for every **MECS Regional** happens in our Discord: [join the Discord](" + DISCORD + ") and follow the MECS registration process.\n\n- **2 players** in your main lineup, plus **1 substitute** if you want one\n- Your two main players need a combined **2,800 peak MMR** (any rank can enter)\n- Your Captain submits each player's **Discord ID**, **Epic Games ID** and **Rocket League Tracker** link\n\nFull details: [MECS Regionals](/mecs-regionals)." },
+      a: "Registration for every **MECS Regional** happens in our Discord: [join the Discord](" + DISCORD + ") and follow the MECS registration process.\n\n- **3v3:** 3 players, **GC and above**, plus 1 optional substitute of any rank\n- **1v1:** just you, **SSL only**\n- Your peak rank in any ranked mode counts\n- Your Captain (or you, in 1v1) submits each player's **Discord ID**, **Epic Games ID** and **Rocket League Tracker** link\n\nFull details: [MECS Regionals](/mecs-regionals)." },
     { q: "When is the next MECS Regional?", chip: true,
-      k: ["when", "dates", "schedule", "start", "next", "weekend", "november", "december", "timeline"],
+      k: ["when", "dates", "schedule", "start", "next", "weekend", "december", "january", "february", "timeline"],
       dyn: function () {
         var list = window.SITE && SITE.regionalsList ? SITE.regionalsList(10).filter(function (e) { return e.status !== "completed" && e.type !== "open"; }).slice(0, 4) : [];
-        if (!list.length) return "Every month there are **MECS Regionals** in the Middle East, APAC and EU, plus the MECS Middle East Showdown (1v1 or 3v3, depending on the month). See the [schedule](/mecs-regionals#schedule).";
+        if (!list.length) return "The next **MECS Regionals** will be announced in our [Discord](" + DISCORD + "). See the [schedule](/mecs-regionals#schedule).";
         return "Here's what's coming up (all Saturday and Sunday):\n\n" +
           list.map(function (e) { return "- **" + e.when + ":** " + e.name + (e.status === "live" ? " (this weekend!)" : ""); }).join("\n") +
           "\n\nMatch times are posted in our [Discord](" + DISCORD + "). Full [schedule](/mecs-regionals#schedule).";
       },
-      a: "Every month there are **MECS Regionals** in the Middle East, APAC and EU, plus the MECS Middle East Showdown (1v1 or 3v3, depending on the month) on the last weekend. See the [schedule](/mecs-regionals#schedule)." },
+      a: "**MECS Regionals** run on weekends in the Middle East and EU. See the [schedule](/mecs-regionals#schedule) for the dates." },
     { q: "Who can play? Is there a rank requirement?", chip: true,
       k: ["rank", "eligib", "requirement", "mmr", "who can play", "can i play", "peak", "champion rank"],
-      a: "**No rank requirement!** For MECS Regionals, we add up your two main players' **peak MMR**:\n\n- Each player's highest peak MMR **across all formats** (1v1, 2v2, 3v3…) counts\n- The two together need **2,800**, and with the **50 MMR tolerance** a combined **2,750** still meets it\n- Your substitute doesn't count towards it\n\nTry the checker on the [MECS Regionals](/mecs-regionals#eligibility) page. Full details in Rule 3.13. You must play on your main account (Rule 3.2), and players must be at least 13 (Rule 3.1)." },
+      a: "It depends on the format:\n\n- **3v3:** GC and above\n- **1v1:** SSL only\n\nYour **peak rank in any ranked mode** counts. So if you reached SSL in 2v2, you can play our 1v1 events. A substitute in 3v3 can be any rank (Rule 3.13).\n\nWe check each player's Rocket League Tracker profile. You must play on your main account (Rule 3.2), and players must be at least 13 (Rule 3.1). More on [MECS Regionals](/mecs-regionals#eligibility)." },
     { q: "How does the format work?", chip: true,
-      k: ["format", "how does", "bracket", "double elimination", "2v2", "teams", "how many teams", "bo3", "bo5", "bo7", "saturday", "sunday", "grand final", "server"],
-      a: "Every **MECS Regional** is a two-day event:\n\n- **8 teams**, **2v2**, with one optional substitute\n- **Double elimination**: lose once and you drop to the lower bracket, lose twice and you're out\n- **Saturday:** Upper Quarterfinals, Upper Semifinals, Lower Round 1 and Lower Quarterfinal (all BO3)\n- **Sunday:** Lower Semifinal (BO3), Upper and Lower Finals (BO5) and the Grand Final (BO7, where the upper-bracket team starts 1-0 up and there's no bracket reset)\n- Livestreamed with casting, and the winners are crowned champion, e.g. **MECS APAC I Champion**\n\nSee [MECS Regionals](/mecs-regionals)." },    { q: "What happens if a player disconnects?", chip: true,
+      k: ["format", "how does", "bracket", "double elimination", "1v1", "2v2", "3v3", "teams", "how many teams", "bo3", "bo5", "bo7", "saturday", "sunday", "grand final", "server"],
+      a: "Every **MECS Regional** is a two-day event:\n\n- **3v3** (8 teams, one optional substitute each) or **1v1** (8 players)\n- **Double elimination**: lose once and you drop to the lower bracket, lose twice and you're out\n- **Saturday:** Upper Quarterfinals, Upper Semifinals, Lower Round 1 and Lower Quarterfinal (all BO3)\n- **Sunday:** Lower Semifinal (BO3), Upper and Lower Finals (BO5) and the Grand Final (BO7, where the upper-bracket team starts 1-0 up and there's no bracket reset)\n- Livestreamed with casting, and the winners are crowned champion, e.g. **MECS EU 3v3 II Champion**\n\nSee [MECS Regionals](/mecs-regionals)." },    { q: "What happens if a player disconnects?", chip: true,
       k: ["disconnect", "dc", "lag", "crash", "connection", "pause", "timeout", "time out"],
       a: "Under **Rule 4.7**, the admin pauses the game and starts a **two-minute timer**. The player can rejoin, or a registered substitute can come in during the pause. If neither happens, the game continues shorthanded when the timer ends.\n\nEach team also gets **one two-minute timeout per series**, between games only (Rule 4.8). The [official rulebook](/assets/docs/mathatised-esports-rules-and-regulations.pdf) has the full details." },
     { q: "Where can I watch the matches?", chip: true,
@@ -54,7 +54,7 @@
       a: "Partners can be title or presenting partner, broadcast partner, prize partner, content partner or community partner, or build a custom package. Every package is tailored.\n\nStart on [Become a Sponsor](/sponsor) or email mathatisedesports@gmail.com." },
     { q: "What do the winners get?", chip: false,
       k: ["prize", "money", "reward", "payout", "paid", "cash", "win"],
-      a: "Every **MECS Regional** is played for the title. Win the weekend and you're crowned champion, for example **MECS APAC I Champion**: the crown, the bragging rights and your name in MECS history 🏆 Your best plays also get turned into highlights shared across our channels." },
+      a: "Every **MECS Regional** is played for the title. Win the weekend and you're crowned champion, for example **MECS EU 3v3 II Champion**: the crown, the bragging rights and your name in MECS history 🏆 Your best plays also get turned into highlights shared across our channels.\n\nThere's a small prize pool for the champion too: **$30** (Middle East) or **€30** (EU) in 3v3, and **$10** or **€10** in 1v1. Prizes are paid around the **15th of the following month**, after any taxes and bank or transfer charges are taken off (Rules 11.1 and 11.3)." },
     { q: "What about MECS Middle East?", chip: false,
       k: ["middle east", "mena", "me edition", "me4", "two-legged", "two legged", "aggregate"],
       a: "**MECS Middle East** is our original four-week MECS championship (24 teams, Platinum rank or above, $150), played 10 October to 1 November.\n\n- **1st (Champion):** Nothing (Zwix, Izn, Troyz)\n- **2nd:** Fury X BomX (Zost, V7gro)\n- **3rd:** 7 (HMS, Rdlvv, Sighfive)\n\nSee [MECS Middle East](/hub/mecs/middle-east) in the Tournament Hub.\n\nLooking to play in the Middle East now? The **MECS Regionals** come to the Middle East regularly. See the [schedule](/mecs-regionals#schedule)." },
@@ -63,7 +63,7 @@
       a: "The **South Asia Premier League** had two tournaments:\n\n- **3v3:** Team Top Five won, ahead of Team Pigeon Lovers and Team Revenant\n- **2v2:** Fury X BomX won, ahead of Kl Banana and UncsWhoDunc\n\nMore on the [SPL page](/spl)." },
     { q: "Can we have a substitute?", chip: false,
       k: ["sub", "substitute", "roster", "replace", "missing player", "player short", "shorthanded", "change player"],
-      a: "Yes! In MECS Regionals each team has **2 main players and 1 optional substitute**. The sub doesn't count towards your combined MMR (Rule 3.6). After registration closes, rosters are locked, but your registered sub can step in between games, or during a disconnect pause (Rule 3.7). Tell an admin before the match." },
+      a: "Yes! In 3v3, each team has **3 main players and 1 optional substitute** (Rule 3.6). The substitute doesn't need a rank (Rule 3.13). There are no substitutes in 1v1. After registration closes, rosters are locked, but your registered sub can step in between games, or during a disconnect pause (Rule 3.7). Tell an admin before the match." },
     { q: "Is there an entry fee?", chip: false,
       k: ["fee", "cost", "pay to", "free to", "price", "entry"],
       a: "Entry costs aren't listed on the website. Please ask in our [Discord](" + DISCORD + ") and the team will confirm." },

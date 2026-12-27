@@ -118,60 +118,32 @@
     map.forEach(function (p) { while (n >= p[0]) { out += p[1]; n -= p[0]; } });
     return out;
   }
-  /* Saturdays (YYYY-MM-DD) in a given UTC year/month */
-  function saturdaysOf(year, month) {
-    var out = [], d = new Date(Date.UTC(year, month, 1));
-    while (d.getUTCDay() !== 6) d = new Date(d.getTime() + DAY_MS);
-    while (d.getUTCMonth() === month) { out.push(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 7 * DAY_MS); }
-    return out;
-  }
-  /* Every event (past and upcoming): { name, region, type: "regional"|"showdown"|"open", status, when… } */
+  /* Every weekend in the schedule (past and upcoming):
+     { name, region, format, type: "regional"|"open", status, when, field, rank, prize… } */
   function regionalsList(weeksAhead) {
     var cfg = SITE.regionals;
     if (!cfg) return [];
-    var list = (cfg.events || []).map(function (e) { return { date: e.date, region: e.region, type: e.type || "regional", format: e.format }; });
-    var mo = cfg.monthly;
-    if (mo && mo.from && mo.weekends) {
-      var until = new Date(Date.now() + (weeksAhead || 12) * 7 * DAY_MS).toISOString().slice(0, 7);
-      var y = +mo.from.slice(0, 4), m = +mo.from.slice(5, 7) - 1;
-      for (var guard = 0; guard < 120; guard++) {
-        var key = y + "-" + (m < 9 ? "0" : "") + (m + 1);
-        if (key > until) break;
-        var sats = saturdaysOf(y, m);
-        sats.forEach(function (date, i) {
-          if (i === sats.length - 1 && mo.lastWeekend) list.push({ date: date, region: mo.lastWeekend.region, type: mo.lastWeekend.type || "showdown", format: (cfg.showdownFormats || {})[key] });
-          else if (i < mo.weekends.length) list.push({ date: date, region: mo.weekends[i], type: "regional" });
-          else list.push({ date: date, region: "", type: "open" });
-        });
-        m++; if (m > 11) { m = 0; y++; }
-      }
-    }
-    /* one-off changes to a single weekend (config: regionals.changes) */
-    var ch = cfg.changes || {};
-    list = list.map(function (e) {
-      var c = ch[e.date];
-      return c ? { date: e.date, region: c.region || e.region, type: c.type || e.type, format: c.format || (c.type && c.type !== "showdown" ? undefined : e.format) } : e;
-    });
-    list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var until = new Date(Date.now() + (weeksAhead || 12) * 7 * DAY_MS).toISOString().slice(0, 10);
+    var list = (cfg.events || []).filter(function (e) { return e.date <= until; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     var count = {};
     var today = new Date().toISOString().slice(0, 10);
     return list.map(function (e) {
       var sat = Date.parse(e.date + "T00:00:00Z");
       var sun = new Date(sat + DAY_MS).toISOString().slice(0, 10);
-      var numeral = "", name = "To be announced";
-      if (e.type === "showdown" && !e.format) {
-        /* format not announced yet: its number depends on whether it's 1v1 or 3v3 */
-        name = "MECS " + e.region + " Showdown";
-      } else if (e.type !== "open") {
-        /* each Showdown format has its own count: 1v1 Showdown I, II…; 3v3 Showdown I, II… */
-        var k = e.type + ":" + e.region + ":" + (e.format || "");
+      var open = e.type === "open", numeral = "", name = "To be announced";
+      if (!open) {
+        /* counted per region and format: MECS EU 2v2 I, II…; MECS EU 3v3 I, II… */
+        var k = e.region + ":" + e.format;
         count[k] = (count[k] || 0) + 1;
         numeral = roman(count[k]);
-        name = "MECS " + e.region + (e.type === "showdown" ? " " + e.format + " Showdown " : " ") + numeral;
+        name = "MECS " + e.region + " " + e.format + " " + numeral;
       }
+      var f = !open && e.date >= (cfg.detailsFrom || "") ? (cfg.formats || {})[e.format] || {} : {};
       return {
-        name: name, region: e.region, type: e.type, numeral: numeral, sat: e.date, sun: sun,
-        format: e.type === "showdown" ? (e.format || "1v1 or 3v3") : "2v2",
+        name: name, region: e.region || "", type: open ? "open" : "regional", numeral: numeral, sat: e.date, sun: sun,
+        format: e.format || "", field: e.format === "1v1" ? "8 players" : "8 teams",
+        rank: f.rank || "", prize: f.prize ? ((cfg.currency || {})[e.region] || "$") + f.prize : "",
         champion: name + " Champion",
         status: today > sun ? "completed" : today >= e.date ? "live" : "upcoming",
         when: weekendLabel(sat)
@@ -425,54 +397,31 @@
 
     /* Upcoming MECS Regionals (config.js: regionals) */
     "regionals-schedule": function (el) {
-      var all = regionalsList(16).filter(function (e) { return e.type !== "open"; });
-      var lastDone = all.filter(function (e) { return e.status === "completed"; }).slice(-1);
+      var all = regionalsList(16);
+      var lastDone = all.filter(function (e) { return e.status === "completed" && e.type !== "open"; }).slice(-1);
       var ahead = all.filter(function (e) { return e.status !== "completed"; }).slice(0, (SITE.regionals && SITE.regionals.show) || 6);
       var first = true;
       el.innerHTML = lastDone.concat(ahead).map(function (e) {
+        var open = e.type === "open";
         var tag = e.status === "completed" ? '<span class="tl-done">Completed</span>'
+          : open ? ""
           : e.status === "live" ? '<span class="tl-tag tl-tag--live">This weekend</span>'
           : first ? '<span class="tl-tag">Next up</span>' : "";
         if (e.status !== "completed") first = false;
-        return '<li class="tl-item' + (e.type === "showdown" ? " tl-item--showdown" : "") + (e.status === "completed" ? " tl-item--done" : "") + (e.status === "live" ? " tl-item--live" : "") + '">' +
-          '<span class="tl-dot tl-dot--text">' + esc(e.numeral || "★") + "</span>" +
-          '<div class="card tl-card"><div><h3>' + esc(e.name) + "</h3><p>" + esc(e.region) + (e.type === "showdown" ? " · " + esc(e.format) + " · monthly Showdown · details in Discord" : " · 2v2 · 8 teams · Saturday &amp; Sunday") + "</p></div>" +
+        var facts = open ? "Details will be announced on Discord"
+          : [e.region, e.format, e.field, e.rank, e.prize ? e.prize + " prize pool" : ""].filter(Boolean).map(esc).join(" · ");
+        return '<li class="tl-item' + (open ? " tl-item--pre" : "") + (e.status === "completed" ? " tl-item--done" : "") + (e.status === "live" && !open ? " tl-item--live" : "") + '">' +
+          '<span class="tl-dot tl-dot--text">' + esc(e.numeral || "?") + "</span>" +
+          '<div class="card tl-card"><div><h3>' + esc(e.name) + "</h3><p>" + facts + "</p></div>" +
           '<span class="tl-when">' + esc(e.when) + " " + tag + "</span></div></li>";
-      }).join("");
+      }).join("") + (ahead.length ? "" :
+        '<li class="tl-item tl-item--pre"><span class="tl-dot tl-dot--text">?</span><div class="card tl-card"><div><h3>To be announced</h3><p>The next weekends will be announced on Discord</p></div></div></li>');
     },
 
-    /* MECS Regionals MMR checker: two peaks in, eligible or not out */
-    "mmr-check": function (el) {
-      var MIN = 2800, TOL = 50;
-      el.innerHTML =
-        '<div class="mmr-check">' +
-        '<div class="mmr-fields">' +
-        '<div class="field"><label for="mmr-1">Player 1 peak MMR</label><input class="input" id="mmr-1" type="number" inputmode="numeric" min="0" max="3000" placeholder="e.g. 1460"></div>' +
-        '<div class="field"><label for="mmr-2">Player 2 peak MMR</label><input class="input" id="mmr-2" type="number" inputmode="numeric" min="0" max="3000" placeholder="e.g. 1370"></div>' +
-        "</div>" +
-        '<p class="mmr-hint">Use each player\'s highest peak MMR across all formats (1v1, 2v2, 3v3 and so on). Don\'t include your substitute.</p>' +
-        '<div class="mmr-result" aria-live="polite"><span class="mmr-total">Enter both peaks</span><span class="mmr-verdict"></span></div>' +
-        "</div>";
-      var a = el.querySelector("#mmr-1"), b = el.querySelector("#mmr-2");
-      var total = el.querySelector(".mmr-total"), verdict = el.querySelector(".mmr-verdict"), box = el.querySelector(".mmr-result");
-      function update() {
-        var x = parseInt(a.value, 10), y = parseInt(b.value, 10);
-        box.className = "mmr-result";
-        if (isNaN(x) || isNaN(y)) { total.textContent = "Enter both peaks"; verdict.textContent = ""; return; }
-        var sum = x + y;
-        total.textContent = "Combined: " + sum.toLocaleString("en-GB");
-        if (sum >= MIN) { box.classList.add("is-ok"); verdict.textContent = "✓ Meets the requirement"; }
-        else if (sum >= MIN - TOL) { box.classList.add("is-ok"); verdict.textContent = "✓ Meets the requirement (within the 50 MMR tolerance)"; }
-        else { box.classList.add("is-short"); verdict.textContent = (MIN - TOL - sum).toLocaleString("en-GB") + " short of the 2,750 minimum"; }
-      }
-      a.addEventListener("input", update);
-      b.addEventListener("input", update);
-    },
-
-    /* "MECS APAC I · 7–8 Nov" for the next (or current) Regional */
+    /* "MECS EU 3v3 II · 9–10 Jan" for the next (or current) Regional */
     "regionals-next": function (el) {
       var next = regionalsList(8).filter(function (e) { return e.status !== "completed" && e.type !== "open"; })[0];
-      if (next) el.textContent = next.name + " · " + next.when;
+      el.textContent = next ? next.name + " · " + next.when : "To be announced on Discord";
     },
 
     highlights: function (el) {

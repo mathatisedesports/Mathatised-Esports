@@ -1232,7 +1232,7 @@
     return fmtRating(h.r) + ' <span class="hub-mv' + (d > 0 ? " hub-mv--up" : d < 0 ? " hub-mv--down" : "") + '">' + fmtDelta(h.r - h.from) + "</span>";
   }
 
-  /* Monthly cycle awards: each month's Regionals + Showdown */
+  /* Monthly cycle awards: each month's Regionals */
   function pageAwards(model) {
     setTitle("Monthly awards", "Mathatised Esports monthly awards: player and team of the month, most consistent and breakout player.");
     var A = RK.awards || {}, from = A.from || "", min = Number(A.consistentMin) || 2;
@@ -1265,7 +1265,7 @@
     var consistent = function (a, b) { return a.avg - b.avg || b.events - a.events || Math.round(b.pts * 10) - Math.round(a.pts * 10); };
     var keys = Object.keys(byMonth).sort().reverse();
     var html = subnav("rankings") + head({ crumbs: [{ label: "Rankings", href: BASE + "/rankings" }, { label: "Monthly awards" }], title: "Monthly awards",
-      lead: "Every month is one MECS cycle: the Middle East, APAC and EU Regionals, then the Showdown. These awards go to the standout players and teams of each cycle." });
+      lead: "Every month of MECS Regionals is one cycle. These awards go to the standout players and teams of each cycle." });
     html += '<div class="container hub-body">';
     if (!keys.length) html += '<p class="hub-empty">The first monthly awards appear after the first cycle is played.</p>';
     keys.forEach(function (k) {
@@ -1717,7 +1717,7 @@
     var html = subnav(ORG_KEY) + head({ crumbs: [{ label: "Mathatised Esports" }], title: "Mathatised Esports", meta: "Tournament organizer" });
     html += '<div class="container hub-body hub-split"><div class="hub-main">' +
       '<section class="hub-section"><h2>About</h2><p>Mathatised Esports designs, runs and broadcasts Rocket League competitions, with live casting on YouTube, Twitch and Kick. ' +
-      'Its series include the MECS Regionals, the MECS Middle East Showdown, the original MECS championship and the South Asia Premier League.</p>' +
+      'Its series include the MECS Regionals, the original MECS championship and the South Asia Premier League.</p>' +
       '<p><a class="hub-more" href="/who-we-are">More about us ' + icon("arrow") + "</a></p></section>" +
       '<section class="hub-section"><h2>Tournaments</h2>' + eventTable(model, model.events) + "</section>" +
       '<section class="hub-section"><h2>Champions</h2>' + (champs.length ? '<ul class="hub-champs">' + champs.map(function (e) {
@@ -1806,7 +1806,7 @@
     var s = model.seriesMap[ev.series];
     var stages = (ev.doc.stages || []).slice().sort(function (a, b) { return a.orderIdx - b.orderIdx; });
     var links = (ev.docs || []).map(function (d) { return '<a href="' + esc(d[1]) + '" target="_blank" rel="noopener">' + esc(d[0]) + "</a>"; });
-    if (ev.series === "mecs-regionals") links.push('<a href="/assets/docs/mecs-regionals-format.pdf" target="_blank" rel="noopener">Format (PDF)</a>');
+    if (ev.series === "mecs-regionals" && (ev.start || "") >= "2027-01-01") links.push('<a href="/assets/docs/mecs-regionals-format.pdf" target="_blank" rel="noopener">Format (PDF)</a>');
     links.push('<a href="/assets/docs/mathatised-esports-rules-and-regulations.pdf" target="_blank" rel="noopener">Rules (PDF)</a>');
     if (ev.watch) links.push('<a href="' + esc(ev.watch) + '" target="_blank" rel="noopener noreferrer">Watch</a>');
     ["youtube", "twitch", "kick"].forEach(function (k) { var so = social(k); if (so) links.push('<a href="' + esc(so.url) + '" target="_blank" rel="noopener noreferrer">' + esc(so.label) + "</a>"); });

@@ -67,8 +67,8 @@ window.SITE = {
   announcement: {
     show: false,
     label: "MECS Regionals",
-    text: "MECS APAC I kicks off 7 November. Get your team registered.",
-    textShort: "APAC I · 7–8 Nov",   // shown on phones
+    text: "MECS Middle East 3v3 II kicks off 2 January. Get your team registered.",
+    textShort: "ME 3v3 II · 2–3 Jan",   // shown on phones
     cta: "Register now",
     link: "register"
   },
@@ -109,50 +109,47 @@ window.SITE = {
     { key: "rules", title: "Rules & Regulations", short: "Rulebook", file: "assets/docs/mathatised-esports-rules-and-regulations.pdf", meta: "PDF · 30 pages",
       text: "One official rulebook for SPL, MECS and MECS Regionals: eligibility, rosters, match procedures, disconnects, disputes, conduct and prizes." },
     { key: "regionals-format", title: "MECS Regionals Format & Competition Structure", short: "Regionals Format", file: "assets/docs/mecs-regionals-format.pdf", meta: "PDF · 11 pages",
-      text: "The Regionals in full: the monthly schedule and servers, registration, MMR eligibility, the bracket, the weekend schedule and the champion title." },
+      text: "The Regionals in full: the schedule and servers, registration, the rank you need, the bracket, the weekend schedule and the champion title." },
     { key: "format", title: "MECS Championship Format & Competition Structure", short: "Championship Format", file: "assets/docs/mecs-format-and-competition-structure.pdf", meta: "PDF · 13 pages",
       text: "The four-week MECS Championship format: groups, qualification, the Championship Bracket and seeding." }
   ],
 
   /* ---------------------------------------------------------------------------
      MECS REGIONALS SCHEDULE
-     Used by the MECS Regionals page AND by the AI assistant (website + Discord),
-     so this is the one place to edit the schedule.
+     Used by the MECS Regionals page, the Tournament Hub's "Next up" card AND the
+     AI assistant (website + Discord), so this is the one place to edit it.
 
-     events:   one-off weekends (the Saturday's date) before the monthly pattern
-               starts. type: "showdown" marks a MECS Middle East Showdown, and
-               format: "1v1" or "3v3" says which one it is.
-     monthly:  from that month on, every month follows the same pattern:
-               weekend 1, 2, 3 = the Regionals in `weekends` (in order), and the
-               LAST weekend of the month = the Showdown. In a month with five
-               weekends, the 4th weekend is left open (announced separately) and
-               isn't shown on the website.
-     showdownFormats: the Showdown is 1v1 or 3v3 depending on the month. Once a
-               month's format is announced, add it here, e.g. "2026-12": "3v3".
-               Until then that month shows as "1v1 or 3v3".
-     changes:  one-off changes to a single weekend, e.g. the Showdown held in EU
-               instead of the Middle East one month (see below).
-     Numbering is automatic: MECS APAC I, II…; MECS Middle East 1v1 Showdown I,
-     MECS Middle East 3v3 Showdown I… (1v1 and 3v3 are counted separately; a
-     month whose format isn't set yet shows without a number). The winner
-     is "<event name> Champion", e.g. MECS APAC I Champion.
+     events:   one line per weekend. date = the Saturday, plus region and format
+               ("1v1", "2v2" or "3v3"). To add a month, add its weekends here.
+               type: "open" = nothing decided yet; it shows as "To be announced".
+               Leave out weekends without a Regional (cancelled, community cup…).
+     Numbering is automatic, per region and format: MECS EU 3v3 I, II, III…
+     The winner is "<event name> Champion".
+     formats:  who can play (rank) and the prize pool of each format. The prize
+               is in the region's currency (see currency) and goes to the winner.
+     detailsFrom: rank and prize are shown for events from this date on.
   --------------------------------------------------------------------------- */
   regionals: {
     events: [
-      { date: "2026-11-07", region: "APAC" },
-      { date: "2026-11-14", region: "Middle East", type: "showdown", format: "1v1" },
-      { date: "2026-11-21", region: "EU" },
-      { date: "2026-11-28", region: "Middle East", type: "showdown", format: "3v3" }
+      { date: "2026-11-07", region: "APAC", format: "2v2" },
+      { date: "2026-11-14", region: "Middle East", format: "1v1" },
+      { date: "2026-11-21", region: "EU", format: "2v2" },
+      { date: "2026-11-28", region: "Middle East", format: "3v3" },
+      { date: "2026-12-19", region: "EU", format: "2v2" },
+      { date: "2026-12-26", region: "EU", format: "3v3" },
+      { date: "2027-01-02", region: "Middle East", format: "3v3" },
+      { date: "2027-01-09", region: "EU", format: "3v3" },
+      { date: "2027-01-16", region: "Middle East", format: "1v1" },
+      { date: "2027-01-23", region: "EU", format: "3v3" },
+      { date: "2027-01-30", type: "open" }
     ],
-    monthly: { from: "2026-12", weekends: ["Middle East", "APAC", "EU"], lastWeekend: { region: "Middle East", type: "showdown" } },
-    showdownFormats: {
-      /* "2026-12": "3v3", */
+    formats: {
+      "1v1": { rank: "SSL only", prize: 10 },
+      "2v2": { rank: "GC and above", prize: 20 },
+      "3v3": { rank: "GC and above", prize: 30 }
     },
-    /* One-off changes to a weekend of the monthly pattern (key = the Saturday's date).
-       Only that weekend changes; the months after it follow the pattern as usual. */
-    changes: {
-      "2026-12-26": { region: "EU", type: "showdown", format: "3v3" }
-    },
+    currency: { "Middle East": "$", "EU": "€" },
+    detailsFrom: "2027-01-01",
     show: 6   /* how many upcoming weekends the MECS Regionals page lists */
   },
 
@@ -179,12 +176,9 @@ window.SITE = {
   hub: {
     series: [
       /* short: the one line shown on the Hub's series cards; about: the series page intro */
-      { key: "mecs-regionals", name: "MECS Regionals", match: ["regionals", "/^mecs (apac|eu|europe|middle east|me) [ivxlc]+\\b/"], page: "/mecs-regionals",
-        short: "Weekend 2v2 tournaments in the Middle East, APAC and EU.",
-        about: "Eight-team 2v2 tournaments across the Middle East, APAC and EU, played over a single weekend in a double-elimination bracket." },
-      { key: "mecs-showdown", name: "MECS Showdown", match: ["showdown"], page: "/mecs-regionals#schedule",
-        short: "A monthly 1v1 or 3v3 event.",
-        about: "A separate monthly event on the last weekend of the month, played as 1v1 or 3v3 depending on the month." },
+      { key: "mecs-regionals", name: "MECS Regionals", match: ["regionals", "showdown", "/^mecs (apac|eu|europe|middle east|me) ([1-4]v[1-4]|[ivxlc]+)\\b/"], page: "/mecs-regionals",
+        short: "Weekend 1v1, 2v2 and 3v3 tournaments, region by region.",
+        about: "Weekend tournaments played region by region as 1v1, 2v2 or 3v3, in a double-elimination bracket. Every edition crowns its own champion." },
       { key: "mecs", name: "MECS Championship", match: ["championship series", "mecs"],
         short: "The original four-week MECS championship.",
         about: "The original Mathatised Esports Championship Series: a four-week championship with a group stage, a two-legged qualification round and a double-elimination championship bracket." },
@@ -194,10 +188,14 @@ window.SITE = {
         facts: [["Viewers", "50,000+"], ["Players", "120+"], ["Prize pools", "~$250"]] }
     ],
     events: {
-      "mecs-regionals-apac-i": { series: "mecs-regionals", path: "apac-i", name: "MECS APAC I" },
-      "mecs-regionals-eu-i": { series: "mecs-regionals", path: "eu-i", name: "MECS EU I" },
-      "mecs-1v1-showdown": { series: "mecs-showdown", path: "1v1-showdown-i", name: "MECS Middle East 1v1 Showdown I" },
-      "mecs-3v3-showdown": { series: "mecs-showdown", path: "3v3-showdown-i", name: "MECS Middle East 3v3 Showdown I" },
+      "mecs-regionals-apac-i": { series: "mecs-regionals", path: "apac-i", name: "MECS APAC 2v2 I" },
+      "mecs-regionals-apac-ii": { series: "mecs-regionals", path: "apac-ii", name: "MECS APAC 2v2 II" },
+      "mecs-regionals-eu-i": { series: "mecs-regionals", path: "eu-i", name: "MECS EU 2v2 I" },
+      "mecs-regionals-eu-ii": { series: "mecs-regionals", path: "eu-ii", name: "MECS EU 2v2 II" },
+      /* Ran as "Showdowns"; now part of the Regionals (old links redirect: vercel.json) */
+      "mecs-1v1-showdown": { series: "mecs-regionals", path: "middle-east-1v1-i", name: "MECS Middle East 1v1 I" },
+      "mecs-3v3-showdown": { series: "mecs-regionals", path: "middle-east-3v3-i", name: "MECS Middle East 3v3 I" },
+      "mecs-eu-3v3-showdown": { series: "mecs-regionals", path: "eu-3v3-i", name: "MECS EU 3v3 I" },
       "mathatised-esports-championship-series": { series: "mecs", path: "middle-east", name: "MECS Middle East", start: "2026-10-10", end: "2026-11-01",
         about: "The first edition of the Mathatised Esports Championship Series, on Middle East servers over four weekends. 24 teams (Platinum rank or above) played eight round-robin groups of three; group winners went straight to the Championship Bracket, runners-up played a two-legged qualification round (ten matches per tie, decided on match wins, then total goals), and the final 12 teams played a double-elimination bracket with a Grand Final bracket reset. Nothing won the title on 1 November.",
         docs: [["Format (PDF)", "/assets/docs/mecs-format-and-competition-structure.pdf"]] },
@@ -272,12 +270,10 @@ window.SITE = {
       inactiveAfter: 2,
       boards: [
         { key: "overall", name: "Overall", about: "Every Mathatised tournament in every format: 1v1, 2v2 and 3v3." },
-        { key: "regionals", name: "MECS Regionals", series: ["mecs-regionals"], about: "The weekend 2v2 MECS Regionals, with the Middle East, APAC and EU together." },
-        { key: "1v1-showdown", name: "1v1 Showdown", series: ["mecs-showdown"], format: "1v1", about: "The MECS 1v1 Showdown." },
-        { key: "3v3-showdown", name: "3v3 Showdown", series: ["mecs-showdown"], format: "3v3", about: "The MECS 3v3 Showdown." }
+        { key: "regionals", name: "MECS Regionals", series: ["mecs-regionals"], about: "Every MECS Regional in one table: 1v1, 2v2 and 3v3, in every region." }
       ],
       rating: { start: 1000, k: 32, newK: 48, newSeries: 5, field: { scale: 200, min: 0.75, max: 1.5 }, upset: 10, points: true },
-      awards: { show: false, from: "2026-11", series: ["mecs-regionals", "mecs-showdown"], consistentMin: 2 }
+      awards: { show: false, from: "2026-11", series: ["mecs-regionals"], consistentMin: 2 }
     }
   },
 
@@ -331,10 +327,10 @@ window.SITE = {
       statusLabel: "Every weekend",
       logo: "assets/img/mecs-logo.webp",
       game: "Rocket League",
-      description: "Weekend tournaments rotating between the Middle East, APAC and EU every month. Eight teams, two days, and a MECS champion crowned every weekend.",
-      format: "2v2 · 8 teams · Double elimination · Sat & Sun",
-      dates: "Every month: Middle East, APAC, EU",
-      eligibility: "2,800 combined peak MMR",
+      description: "Weekend tournaments in the Middle East and EU, played as 3v3 or 1v1. Two days, double elimination, and a MECS champion crowned every weekend.",
+      format: "3v3 or 1v1 · Double elimination · Sat & Sun",
+      dates: "Weekends: Middle East and EU",
+      eligibility: "3v3: GC and above · 1v1: SSL only",
       result: "",
       href: "/mecs-regionals"
     },    {
